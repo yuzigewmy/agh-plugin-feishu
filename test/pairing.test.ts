@@ -92,6 +92,40 @@ it('accepts the first ordinary private message from the Feishu scanner and close
   }
 })
 
+it('keeps the verified scanner’s first private message while bot verification is pending', async () => {
+  const gateway = new PairingGateway()
+  let confirmBot!: (bot: { botId: string; botName: string }) => void
+  gateway.pairingBot.mockReturnValueOnce(new Promise((resolve) => { confirmBot = resolve }))
+  const f = pairing({ scanner: 'ou_user', gateway })
+  try {
+    await f.expectQr()
+    await vi.waitFor(() => expect(gateway.pairingBot).toHaveBeenCalled())
+    const first = payload('text', { text: 'An early private message' })
+    await gateway.emit({
+      ...first,
+      sender: { ...first.sender, sender_id: { open_id: 'ou_other' } },
+      message: { ...first.message, message_id: 'om_other_sender' },
+    })
+    await gateway.emit({ ...first, app_id: 'cli_other', message: { ...first.message, message_id: 'om_other_app' } })
+    await gateway.emit(first)
+    await gateway.emit({
+      ...first,
+      message: { ...first.message, message_id: 'om_second' },
+    })
+    expect(await f.next()).toMatchObject({ state: 'scanned' })
+    confirmBot({ botId: 'ou_bot', botName: 'Test bot' })
+    await vi.waitFor(async () => {
+      expect(await f.next()).toMatchObject({
+        state: 'completed',
+        credentials: { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', pairingMessageId: 'om_message' },
+      })
+    })
+  } finally {
+    confirmBot({ botId: 'ou_bot', botName: 'Test bot' })
+    await f.flow.cancel?.()
+  }
+})
+
 it('requires an authenticated app creator DM when Lark omits the scanner identity', async () => {
   const f = pairing({ lark: true })
   try {
@@ -133,17 +167,36 @@ it('refuses pairing when Feishu cannot confirm the creator and logs only the set
   ])
 })
 
+it('retains the socket failure stage without returning platform error details', async () => {
+  const f = pairing({ scanner: 'ou_user' })
+  f.start.mockRejectedValueOnce(new Error('synthetic-secret-must-not-leak'))
+  await f.expectQr()
+  await vi.waitFor(async () => {
+    const state = await f.next()
+    expect(state).toMatchObject({
+      state: 'failed',
+      code: 'feishu-socket',
+      message: expect.stringContaining('飞书长连接未建立'),
+    })
+    expect(JSON.stringify(state)).not.toContain('synthetic-secret-must-not-leak')
+  })
+})
+
 it('keeps the initial socket open for publication and binds only after activation', async () => {
   const gateway = new PairingGateway()
-  gateway.pairingBot.mockRejectedValueOnce(new Error('not yet published'))
+  let rejectUnpublished!: (error: Error) => void
+  gateway.pairingBot.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectUnpublished = reject }))
   const f = pairing({ scanner: 'ou_user', gateway })
   try {
     await f.expectQr()
+    await vi.waitFor(() => expect(gateway.pairingBot).toHaveBeenCalled())
+    const prepublication = payload('text', { text: 'Early message' })
+    await gateway.emit(prepublication)
+    rejectUnpublished(new Error('not yet published'))
     await vi.waitFor(async () => {
       expect(await f.next()).toMatchObject({ state: 'scanned', hint: expect.stringContaining('再发布应用') })
       expect(gateway.ready).toBe(true)
     })
-    const prepublication = payload('text', { text: 'Early message' })
     await gateway.emit(prepublication)
     await f.ready(5_000)
     await gateway.emit({
@@ -157,6 +210,7 @@ it('keeps the initial socket open for publication and binds only after activatio
       })
     })
   } finally {
+    rejectUnpublished(new Error('not yet published'))
     await f.flow.cancel?.()
   }
 }, 8_000)

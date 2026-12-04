@@ -1,7 +1,7 @@
 {
   "id": "feishu",
   "displayName": "飞书",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "auth": {
     "modes": [
       "qr"

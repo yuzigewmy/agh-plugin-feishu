@@ -195,6 +195,8 @@ export function beginFeishuPairing(
       const gateway = deps.gateway()
       let owner = user?.open_id
       let bot: Awaited<ReturnType<PairingGateway['pairingBot']>> | undefined
+      let earlyMessage: FirstPrivateMessage | undefined
+      let awaitingPublication = false
       let peer: FirstPrivateMessage | undefined
       try {
         // The developer console needs a live socket before it will save long-connection delivery.
@@ -202,10 +204,18 @@ export function beginFeishuPairing(
           { appId, appSecret },
           region,
           async (raw) => {
-            if (lifetime.aborted || stage !== 'waiting-for-private-message' || !owner || !bot) return
-            const match = firstPrivateMessage(raw, appId, bot.botId, owner, authorizedAt)
-            if (match) verified.resolve(match)
-            else ignoredMessages = Math.min(ignoredMessages + 1, 999)
+            if (lifetime.aborted || !owner) return
+            const waiting = stage === 'waiting-for-private-message'
+            if (!waiting && awaitingPublication) return
+            const match = firstPrivateMessage(raw, appId, bot?.botId ?? '', owner, authorizedAt)
+            if (!match) {
+              ignoredMessages = Math.min(ignoredMessages + 1, 999)
+              return
+            }
+            // The authorized scanner can send as soon as the socket opens. Keep only the
+            // verified peer identity while the initial bot check is in flight.
+            if (waiting) verified.resolve(match)
+            else earlyMessage ??= match
           },
           lifetime,
         )
@@ -217,6 +227,8 @@ export function beginFeishuPairing(
           } catch (error) {
             lifetime.throwIfAborted()
             if (error instanceof FeishuError && error.reason === 'API' && error.status === WRONG_APP_SECRET) throw error
+            awaitingPublication = true
+            earlyMessage = undefined
             progress.step = {
               state: 'scanned',
               hint: '长连接已打开。请在飞书开放平台启用机器人、保存「使用长连接接收事件」和消息订阅，再发布应用。',
@@ -239,7 +251,7 @@ export function beginFeishuPairing(
           state: 'scanned',
           hint: `请在${platform}打开${name}（https://${host}/client/bot/open?appId=${appId}），发送一条普通私聊消息完成绑定。绑定成功后就可以发送任务。`,
         }
-        peer = await verified.promise
+        peer = earlyMessage ?? await verified.promise
       } finally {
         await gateway.stop()
       }

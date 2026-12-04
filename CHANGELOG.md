@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Preserve the verified scanner's first private message while the temporary Feishu or Lark connection verifies bot readiness. Complete binding only after the bot is confirmed active.
+
 ## 0.1.6
 
 - Deliver AGH attachments with available bytes to Feishu and Lark as native images, MP4 videos, Opus voice messages or downloadable files. Keep a text fallback when AGH cannot provide attachment bytes.
