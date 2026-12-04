@@ -1,6 +1,7 @@
 export type Domain = 'feishu' | 'lark'
 export type Credentials = { appId: string; appSecret: string }
 export type Media = { key: string; kind: 'image' | 'file'; name: string; mime: string }
+export type OutboundFile = { name: string; mime: string; bytes: Uint8Array }
 export interface Gateway {
   readonly ready: boolean
   start(
@@ -14,6 +15,7 @@ export interface Gateway {
   stop(): Promise<void>
   download(messageId: string, media: Media, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string }>
   send(chatId: string, markdown: string, uuid: string): Promise<string>
+  sendFile(chatId: string, file: OutboundFile, uuid: string): Promise<string>
   sendCard(chatId: string, card: Record<string, unknown>, uuid: string): Promise<string>
   updateText(messageId: string, markdown: string): Promise<void>
   updateCard(messageId: string, card: Record<string, unknown>): Promise<void>

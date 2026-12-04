@@ -1,4 +1,4 @@
-import type { Gateway, Media, Credentials, Domain } from '../src/contracts.js'
+import type { Gateway, Media, Credentials, Domain, OutboundFile } from '../src/contracts.js'
 export const payload = (type = 'text', content: unknown = { text: 'hello' }, group = false) => ({
   sender: { sender_type: 'user', sender_id: { open_id: 'ou_user' } },
   message: {
@@ -54,6 +54,9 @@ export class FakeGateway implements Gateway {
   async send(chatId: string, text: string, uuid: string) {
     this.sent.push({ chatId, text, uuid })
     return 'om_sent_' + this.sent.length
+  }
+  async sendFile(_chatId: string, _file: OutboundFile, _uuid: string) {
+    return 'om_file'
   }
   async sendCard(chatId: string, card: Record<string, unknown>, uuid: string) {
     this.sentCards.push({ chatId, card, uuid })

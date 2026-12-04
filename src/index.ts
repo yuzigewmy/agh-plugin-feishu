@@ -6,7 +6,7 @@ import { RealGateway } from './gateway.js'
 import { beginFeishuPairing } from './pairing.js'
 export const feishuProvider: ChannelProvider = {
   id: 'feishu',
-  version: '0.1.5',
+  version: '0.1.6',
   manifest: manifestJson as ChannelProvider['manifest'],
   async startAuth({ mode, signal, log }) {
     if (mode !== 'qr') throw new Error('Feishu pairing requires a QR code')

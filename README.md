@@ -28,6 +28,8 @@ Open the bot shown in the setup prompt and send an ordinary private message to f
 
 Existing administrator-configured applications can continue using the public AGH extension APIs with saved App ID and App Secret, the correct Feishu/Lark region and a published app with long-connection messaging enabled. The host owns authorization, credentials, session routing and lifecycle. See the [Chinese guide](README.zh-CN.md) for platform setup, attachments and supported features.
 
+AGH conversation attachments with available bytes are delivered to the bound chat as native images, MP4 videos, Opus voice messages or downloadable files. Media upload requires the app's existing `im:resource` permission. For attachments whose bytes AGH cannot provide, the chat shows a prompt to open the file in AGH.
+
 ## Development
 
 The committed runtime is usable without development dependencies. For a source build use Node.js 24.20.0 and `npm ci --ignore-scripts`, then `npm run build`. To typecheck and test, first build the matching [AGH source](https://github.com/AgnesAI-Labs/agnes-harness) with its documented toolchain, set `AGH_SOURCE` to that checkout, and run:
@@ -48,3 +50,5 @@ See [VALIDATION.md](VALIDATION.md) for executed checks and untested environments
 Apache-2.0. Bundled dependency licenses are retained in [NOTICE](NOTICE). Platform trademarks belong to their respective owners; this independent adapter is not an endorsement by Feishu.
 
 Card callbacks receive `{}` after entering an in-memory queue. This acknowledges transport only, not backend acceptance. If the process crashes before acceptance, the user must retry; a card is shown closed only after backend success. Native text and custom-answer fields allow at most 1,000 characters; use the authenticated AGH link shown on the card for longer answers.
+
+Send `/help` in a private chat to see the assistant controls.

@@ -41,6 +41,25 @@ describe('managed Feishu provider and adapter', () => {
       expect(() => feishuProvider.create({ config: config as never })).toThrow()
     },
   )
+  it('routes verified private text commands without reinterpreting attachments', async () => {
+    const f = await connected()
+    try {
+      await f.gateway.emit(payload())
+      const event = f.events[0]!
+      const context = { tenant: 'tenant', agent: 'default' }
+      const command = { ...event, text: '/cancel' }
+      expect(f.adapter.toSession(command, context)).toMatchObject({
+        kind: 'command',
+        command: { name: 'cancel', args: [] },
+      })
+      expect(f.adapter.toSession({
+        ...command,
+        attachments: [{ bytes: png, name: 'picture.png', mime: 'image/png' }],
+      }, context)).toMatchObject({ kind: 'message' })
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
   it('discovers the verified DM and isolates messages and cards', async () => {
     const peer = { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: 'feishu' } as const
     const accountId = scopedAccountId('cli_synthetic', peer)

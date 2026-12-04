@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { FeishuAdapter } from '../src/adapter.js'
 import { feishuProvider } from '../src/index.js'
 import { RealGateway } from '../src/gateway.js'
+import { scopedAccountId } from '../src/pairing.js'
 import type { SocketFactory, SocketOptions } from '../src/sdk-socket.js'
 import { png } from './helpers.js'
 function fixture(
@@ -16,6 +17,8 @@ function fixture(
     botStatus?: number
     creatorAppId?: string
     creatorVersion?: string
+    uploadError?: boolean
+    beforeUploadResult?: () => Promise<void>
   } = {},
 ) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -23,6 +26,7 @@ function fixture(
   const close = vi.fn()
   let cardCallback: ((raw: unknown) => Promise<void>) | undefined
   const cards: unknown[] = []
+  let uploads = 0
   const socketFactory: SocketFactory = (value) => {
     socketOptions = value
     return {
@@ -65,6 +69,13 @@ function fixture(
               'content-length': String(options.limit ? 100000 : png.length),
             },
           })
+    if (url.endsWith('/im/v1/images') || url.endsWith('/im/v1/files')) {
+      await options.beforeUploadResult?.()
+      const field = url.endsWith('/images') ? 'image_key' : 'file_key'
+      return Response.json(options.uploadError
+        ? { code: 999, msg: 'synthetic-secret-must-not-leak' }
+        : { code: 0, data: { [field]: 'upload_' + ++uploads } })
+    }
     if (url.includes('/messages/') && (init?.method === 'PATCH' || init?.method === 'PUT'))
       return Response.json(options.apiError ? { code: 999 } : { code: 0, data: {} })
     if (url.includes('/messages?'))
@@ -87,7 +98,18 @@ function fixture(
         cards.push(raw)
       },
     )
+  const adapter = new FeishuAdapter(feishuProvider.manifest, gateway)
+  const peer = { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: options.domain ?? 'feishu' } as const
+  const connect = () => adapter.connect({
+    credentials: { appId: 'cli_synthetic', appSecret: 'synthetic', ...peer },
+    signal: stop.signal,
+    log: { info() {}, warn() {}, error() {} },
+    onEvent() {},
+  })
   return {
+    adapter,
+    connect,
+    target: { chatId: peer.ownerChatId, accountId: scopedAccountId('cli_synthetic', peer), deliveryKey: 'delivery' },
     gateway,
     cards,
     click: (raw: unknown) => cardCallback?.(raw),
@@ -195,6 +217,119 @@ describe('Feishu HTTP and official WS lifecycle boundary', () => {
       }
     },
   )
+  it.each([
+    ['feishu', 'chart.png', 'image/png', png, 'images', 'image_type', 'message', 'image', 'image_key'],
+    ['lark', 'clip.mp4', 'video/mp4', new Uint8Array([1]), 'files', 'file_type', 'mp4', 'media', 'file_key'],
+    ['feishu', 'voice.opus', 'audio/ogg', new Uint8Array([2]), 'files', 'file_type', 'opus', 'audio', 'file_key'],
+    ['feishu', 'report.pdf', 'application/pdf', new Uint8Array([3]), 'files', 'file_type', 'stream', 'file', 'file_key'],
+    ['feishu', 'diagram.svg', 'image/svg+xml', new Uint8Array([4]), 'files', 'file_type', 'stream', 'file', 'file_key'],
+    ['feishu', 'large.png', 'image/png', new Uint8Array(10_000_001), 'files', 'file_type', 'stream', 'file', 'file_key'],
+  ] as const)(
+    'sends a %s %s attachment using the matching upload and message types',
+    async (domain, name, mime, bytes, path, field, type, messageType, key) => {
+      const f = fixture({ domain })
+      await f.connect()
+      try {
+        const message = { blocks: [{ kind: 'file' as const, name, mime, bytes }] }
+        await expect(f.adapter.send({ ...f.target, chatId: 'oc_other' }, message))
+          .rejects.toThrow('TARGET_UNCONFIRMED')
+        await expect(f.adapter.send(f.target, message)).resolves.toMatchObject({ messageId: 'om_sent' })
+        await f.adapter.send(f.target, message)
+        const uploads = f.calls.filter((call) => call.url.endsWith('/im/v1/' + path))
+        expect(uploads).toHaveLength(2)
+        const { url, init } = uploads[0]!
+        expect(url).toBe('https://' + (domain === 'feishu' ? 'open.feishu.cn' : 'open.larksuite.com') + '/open-apis/im/v1/' + path)
+        expect(init.method).toBe('POST')
+        expect(init.redirect).toBe('manual')
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer synthetic-token')
+        expect(new Headers(init.headers).has('content-type')).toBe(false)
+        const form = init.body as FormData
+        expect(form.get(field)).toBe(type)
+        if (path === 'files') expect(form.get('file_name')).toBe(name)
+        const file = form.get(path === 'images' ? 'image' : 'file') as File
+        expect(file.name).toBe(name)
+        expect(file.type).toBe(mime)
+        expect(Buffer.from(await file.arrayBuffer()).equals(Buffer.from(bytes))).toBe(true)
+        const sends = f.calls.filter((call) => call.url.includes('/messages?'))
+          .map((call) => JSON.parse(String(call.init.body)))
+        expect(sends).toEqual(['upload_1', 'upload_2'].map((uploadKey) => ({
+          receive_id: 'oc_chat',
+          msg_type: messageType,
+          content: JSON.stringify({ [key]: uploadKey }),
+          uuid: expect.stringMatching(/^[a-f\d]{48}$/),
+        })))
+        expect(sends[0].uuid).toBe(sends[1].uuid)
+      } finally {
+        await f.adapter.disconnect()
+      }
+    },
+  )
+
+  it('preserves text ordering and the fallback for attachments without bytes', async () => {
+    const f = fixture()
+    await f.connect()
+    try {
+      await f.adapter.send(f.target, { blocks: [
+        { kind: 'text', markdown: 'before' },
+        { kind: 'file', name: 'chart.png', mime: 'image/png', bytes: png },
+        { kind: 'file', name: 'remote.pdf', mime: 'application/pdf', url: 'https://do-not-fetch.invalid/file' },
+        { kind: 'text', markdown: 'after' },
+      ] })
+      expect(f.calls.slice(2).map(({ url }) => new URL(url).pathname)).toEqual([
+        '/open-apis/im/v1/messages',
+        '/open-apis/im/v1/images',
+        '/open-apis/im/v1/messages',
+        '/open-apis/im/v1/messages',
+      ])
+      const messages = f.calls.filter((call) => call.url.includes('/messages?'))
+        .map((call) => JSON.parse(String(call.init.body)))
+      expect(messages.map(({ msg_type }) => msg_type)).toEqual(['post', 'image', 'post'])
+      expect(JSON.parse(messages[2].content).zh_cn.content[0][0].text)
+        .toBe('remote.pdf（请在 AGH 中查看）\n\nafter')
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it('fails a rejected upload without sending a message or exposing a platform response', async () => {
+    const f = fixture({ uploadError: true })
+    await f.connect()
+    try {
+      await expect(f.adapter.send(f.target, {
+        blocks: [{ kind: 'file', name: 'chart.png', mime: 'image/png', bytes: png }],
+      })).rejects.toThrow(/^Feishu API \(999\)$/)
+      expect(f.calls.some((call) => call.url.includes('/messages?'))).toBe(false)
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it('cannot send an upload from a retired connection after reconnect', async () => {
+    let started!: () => void
+    let finishUpload!: () => void
+    const uploading = new Promise<void>((resolve) => { started = resolve })
+    const upload = new Promise<void>((resolve) => { finishUpload = resolve })
+    const f = fixture({ beforeUploadResult: () => {
+      started()
+      return upload
+    } })
+    await f.connect()
+    try {
+      const sending = f.adapter.send(f.target, {
+        blocks: [{ kind: 'file', name: 'chart.png', mime: 'image/png', bytes: png }],
+      })
+      const cancelled = expect(sending).rejects.toThrow('CANCELLED')
+      await Promise.race([uploading, sending])
+      await f.connect()
+      finishUpload()
+      await cancelled
+      expect(f.calls.some((call) => call.url.includes('/messages?'))).toBe(false)
+    } finally {
+      finishUpload()
+      await f.adapter.disconnect()
+    }
+  })
+
   it('refuses media redirects without sending a token to another origin', async () => {
     const f = fixture({ redirect: true })
     try {

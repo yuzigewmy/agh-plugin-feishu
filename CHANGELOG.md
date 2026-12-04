@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- Deliver AGH attachments with available bytes to Feishu and Lark as native images, MP4 videos, Opus voice messages or downloadable files. Keep a text fallback when AGH cannot provide attachment bytes.
+- Reuse the same send UUID when retrying the same attachment and cancel delivery when the owning connection retires during upload.
+
 ## 0.1.5
 
 - Finish binding after the first ordinary private message from the verified scanner or published app creator.

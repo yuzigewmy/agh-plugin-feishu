@@ -1,9 +1,15 @@
 import { FeishuError } from './errors.js'
-import type { Credentials, Domain, Gateway, Media } from './contracts.js'
+import type { Credentials, Domain, Gateway, Media, OutboundFile } from './contracts.js'
 import { sdkSocket, type Socket, type SocketFactory } from './sdk-socket.js'
 // Feishu documents 10015 as a wrong App Secret. Classify it only at the tenant token endpoint.
 export const WRONG_APP_SECRET = 10015
 const origins = { feishu: 'https://open.feishu.cn', lark: 'https://open.larksuite.com' } as const
+const imageTypes = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/tiff', 'image/bmp',
+  'image/x-icon', 'image/vnd.microsoft.icon', 'image/heic',
+])
+const maxImageBytes = 10_000_000
+const maxFileBytes = 30_000_000
 export class RealGateway implements Gateway {
   ready = false
   private socket: Socket | undefined
@@ -175,14 +181,15 @@ export class RealGateway implements Gateway {
       domain = this.domain,
       signal = this.abort.signal
     const headers: Record<string, string> = {}
-    if (body !== undefined) headers['content-type'] = 'application/json'
+    const form = body instanceof FormData ? body : undefined
+    if (body !== undefined && !form) headers['content-type'] = 'application/json'
     if (auth) headers.authorization = 'Bearer ' + (await this.accessToken())
     if (version !== this.version || signal.aborted) throw new FeishuError('CANCELLED')
     try {
       const response = await (this.options.fetchImpl ?? fetch)(origins[domain] + path, {
         method,
         headers,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: form ?? JSON.stringify(body) }),
         redirect: 'manual',
         signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
       })
@@ -310,6 +317,31 @@ export class RealGateway implements Gateway {
     const content = { zh_cn: { content: [[{ tag: 'md', text: markdown }]] } }
     return this.create(chatId, 'post', content, uuid)
   }
+  async sendFile(chatId: string, file: OutboundFile, uuid: string) {
+    if (!this.ready) throw new FeishuError('NOT_CONNECTED')
+    if (!file.bytes.byteLength || file.bytes.byteLength > maxFileBytes) throw new FeishuError('LIMIT')
+    const version = this.version
+    const mime = file.mime.toLowerCase()
+    const image = imageTypes.has(mime) && file.bytes.byteLength <= maxImageBytes
+    const video = mime === 'video/mp4'
+    const voice = mime === 'audio/opus' || (mime === 'audio/ogg' && /\.opus$/i.test(file.name))
+    const form = new FormData()
+    const blob = new Blob([Uint8Array.from(file.bytes)], { type: mime })
+    if (image) {
+      form.set('image_type', 'message')
+      form.set('image', blob, file.name)
+    } else {
+      form.set('file_type', video ? 'mp4' : voice ? 'opus' : 'stream')
+      form.set('file_name', file.name)
+      form.set('file', blob, file.name)
+    }
+    const keyField = image ? 'image_key' : 'file_key'
+    const result = await this.json(image ? '/open-apis/im/v1/images' : '/open-apis/im/v1/files', 'POST', form)
+    if (version !== this.version) throw new FeishuError('CANCELLED')
+    const key = (result.data as Record<string, unknown> | undefined)?.[keyField]
+    if (typeof key !== 'string' || !key) throw new FeishuError('RESPONSE')
+    return this.create(chatId, image ? 'image' : video ? 'media' : voice ? 'audio' : 'file', { [keyField]: key }, uuid)
+  }
   sendCard(chatId: string, card: Record<string, unknown>, uuid: string) {
     return this.create(chatId, 'interactive', card, uuid)
   }
@@ -327,7 +359,12 @@ export class RealGateway implements Gateway {
       content: JSON.stringify(card),
     })
   }
-  private async create(chatId: string, type: 'post' | 'interactive', content: unknown, uuid: string) {
+  private async create(
+    chatId: string,
+    type: 'post' | 'interactive' | 'image' | 'media' | 'audio' | 'file',
+    content: unknown,
+    uuid: string,
+  ) {
     if (!this.ready) throw new FeishuError('NOT_CONNECTED')
     const result = await this.json('/open-apis/im/v1/messages?receive_id_type=chat_id', 'POST', {
       receive_id: chatId,

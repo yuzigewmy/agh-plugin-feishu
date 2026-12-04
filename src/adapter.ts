@@ -263,6 +263,9 @@ export class FeishuAdapter implements ChannelAdapter {
         })
     }
     if (!content.length) return null
+    const command = event.attachments.length === 0 && event.chat.type === 'dm'
+      ? /^\/(help|status|new|cancel|preset)(?:\s+(.*))?$/.exec(event.text.trim())
+      : null
     return {
       sessionKey: sessionKeyFor({
         ...context,
@@ -273,7 +276,8 @@ export class FeishuAdapter implements ChannelAdapter {
       eventId: event.eventId,
       messageId: event.messageId,
       content,
-      kind: 'message',
+      kind: command ? 'command' : 'message',
+      ...(command ? { command: { name: command[1]!, args: (command[2] ?? '').split(/\s+/).filter(Boolean) } } : {}),
     }
   }
   resolveScope(event: ChannelEvent) {
@@ -419,6 +423,15 @@ export class FeishuAdapter implements ChannelAdapter {
       }
     }
     for (const block of message.blocks) {
+      if (block.kind === 'file' && block.bytes?.byteLength) {
+        await flush()
+        settled()
+        const digest = createHash('sha256').update(block.bytes).digest('hex')
+        const uuid = uuidOf(JSON.stringify([block.name, block.mime, digest]))
+        last = await this.gateway.sendFile(target.chatId, { ...block, bytes: block.bytes }, uuid)
+        settled()
+        continue
+      }
       if (block.kind !== 'card' && block.kind !== 'surface' && block.kind !== 'approval') {
         run.push(blockText(block))
         continue
