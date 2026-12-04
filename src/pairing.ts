@@ -1,17 +1,31 @@
-import { createHash, randomBytes } from 'node:crypto'
-import type { ChannelAuthFlow, ChannelAuthStep } from '@agnes/plugin-runtime/channel-contract'
+import { createHash } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+import type { ChannelAuthFlow, ChannelAuthStartInput, ChannelAuthStep } from '@agnes/plugin-runtime/channel-contract'
 import { registerApp } from '@larksuiteoapi/node-sdk'
-import type { Domain, Gateway } from './contracts.js'
-import { record } from './events.js'
-import { RealGateway } from './gateway.js'
+import type { Domain } from './contracts.js'
+import { normalize, record, required } from './events.js'
+import { FeishuError } from './errors.js'
+import { RealGateway, WRONG_APP_SECRET } from './gateway.js'
 
-const LINK_PREFIX = 'AGH LINK '
+const LEGACY_LINK_PREFIX = 'AGH LINK '
 const MAX_PAIRING_SECONDS = 300
-const EXPIRED = { state: 'expired', message: 'Feishu pairing expired. Start a new scan.' } as const
+const BOT_PUBLISH_RETRY_MS = 3_000
+const EXPIRED = { state: 'expired', message: '飞书绑定已过期，请重新扫码。' } as const
 const ownerIdPattern = /^ou_[A-Za-z0-9_-]{1,240}$/
 const chatIdPattern = /^oc_[A-Za-z0-9_-]{1,240}$/
 
 type VerifiedPeer = { ownerOpenId: string; ownerChatId: string }
+type FirstPrivateMessage = VerifiedPeer & { pairingMessageId: string }
+type PairingGateway = Pick<RealGateway, 'startPairing' | 'pairingBot' | 'appCreator' | 'stop'>
+
+const terminalMessages = {
+  registration: '无法启动飞书授权。请刷新二维码，在飞书或 Lark 中确认授权。',
+  socket: '飞书长连接未建立。请检查应用是否已启用机器人，并将事件订阅设置为使用长连接接收事件。',
+  'bot-unavailable': '飞书机器人尚未启用。请在开放平台启用机器人、保存长连接事件订阅并发布应用，再重试。',
+  'identity-missing': '无法核验飞书应用创建者。请为该应用开通「管理应用自身资源」权限并发布，再重试。',
+  'waiting-for-private-message': '未收到已核验账号的私聊。请用扫码账号或应用创建者账号向机器人发消息，并确认已发布版本开通私聊权限和长连接消息订阅。',
+}
+type PairingStage = keyof typeof terminalMessages
 
 export function scopedAccountId(appId: string, peer: VerifiedPeer & { region: Domain }): string {
   const identity = [appId, peer.region, peer.ownerOpenId, peer.ownerChatId]
@@ -19,12 +33,15 @@ export function scopedAccountId(appId: string, peer: VerifiedPeer & { region: Do
 }
 
 export function isFeishuPairingText(text: string): boolean {
-  return text.startsWith(LINK_PREFIX) && /^[a-f0-9]{32}$/u.test(text.slice(LINK_PREFIX.length))
+  return text.startsWith(LEGACY_LINK_PREFIX) && /^[a-f0-9]{32}$/u.test(text.slice(LEGACY_LINK_PREFIX.length))
 }
 
-export function scopedPeer(credentials: Record<string, string>): (VerifiedPeer & { region: Domain }) | undefined {
-  const { ownerOpenId, ownerChatId, region } = credentials
-  if (ownerOpenId === undefined && ownerChatId === undefined && region === undefined) return undefined
+export function scopedPeer(
+  credentials: Record<string, string>,
+): (VerifiedPeer & { region: Domain; pairingMessageId?: string }) | undefined {
+  const { ownerOpenId, ownerChatId, region, pairingMessageId } = credentials
+  if (ownerOpenId === undefined && ownerChatId === undefined && region === undefined && pairingMessageId === undefined)
+    return undefined
   if (
     !ownerOpenId ||
     !ownerIdPattern.test(ownerOpenId) ||
@@ -33,32 +50,37 @@ export function scopedPeer(credentials: Record<string, string>): (VerifiedPeer &
     (region !== 'feishu' && region !== 'lark')
   )
     throw new Error('Invalid Feishu pairing credentials')
-  return { ownerOpenId, ownerChatId, region }
+  return {
+    ownerOpenId,
+    ownerChatId,
+    region,
+    ...(pairingMessageId === undefined ? {} : { pairingMessageId: required(pairingMessageId, 512) }),
+  }
 }
 
-function privateProof(raw: unknown, appId: string, challenge: string, scanner?: string): VerifiedPeer | undefined {
+function firstPrivateMessage(
+  raw: unknown,
+  appId: string,
+  botId: string,
+  owner: string,
+  authorizedAt: number,
+): FirstPrivateMessage | undefined {
   try {
     const envelope = record(raw)
-    const event = record(envelope.event ?? envelope)
     const eventAppId = envelope.header ? record(envelope.header).app_id : envelope.app_id
     if (eventAppId !== undefined && eventAppId !== appId) return
-    const message = record(event.message)
-    const sender = record(event.sender)
-    if (message.chat_type !== 'p2p' || message.message_type !== 'text' || sender.sender_type !== 'user') return
-    const ownerOpenId = record(sender.sender_id).open_id
-    const ownerChatId = message.chat_id
+    const incoming = normalize(raw, appId, botId)
+    const event = incoming?.event
     if (
-      typeof ownerOpenId !== 'string' ||
-      !ownerIdPattern.test(ownerOpenId) ||
-      (scanner !== undefined && ownerOpenId !== scanner) ||
-      typeof ownerChatId !== 'string' ||
-      !chatIdPattern.test(ownerChatId) ||
-      typeof message.content !== 'string' ||
-      message.content.length > 256 ||
-      record(JSON.parse(message.content)).text !== challenge
+      event?.chat.type !== 'dm' ||
+      event.sender.userId !== owner ||
+      Date.parse(event.at) < authorizedAt ||
+      !chatIdPattern.test(event.chat.id) ||
+      isFeishuPairingText(event.text) ||
+      (!event.text && !incoming?.media.length)
     )
       return
-    return { ownerOpenId, ownerChatId }
+    return { ownerOpenId: owner, ownerChatId: event.chat.id, pairingMessageId: event.messageId }
   } catch {
     return undefined
   }
@@ -89,7 +111,8 @@ function deferred<T>() {
 
 export function beginFeishuPairing(
   signal: AbortSignal,
-  deps: { register: typeof registerApp; gateway(): Pick<Gateway, 'start' | 'stop'> } = {
+  log: ChannelAuthStartInput['log'],
+  deps: { register: typeof registerApp; gateway(): PairingGateway } = {
     register: registerApp,
     gateway: () => new RealGateway(),
   },
@@ -97,14 +120,21 @@ export function beginFeishuPairing(
   const cancel = new AbortController()
   const lifetime = AbortSignal.any([cancel.signal, signal])
   const initial = deferred<ChannelAuthStep>()
-  const verified = deferred<VerifiedPeer | undefined>()
+  const verified = deferred<FirstPrivateMessage | undefined>()
   const progress: { step: ChannelAuthStep; lark: boolean } = { step: EXPIRED, lark: false }
   let showingQr = false
+  let stage: PairingStage = 'registration'
+  let ignoredMessages = 0
+  let timedOut = false
+  const warn = (reason: 'expired' | 'declined' | 'platform-error') =>
+    log.warn('Feishu bot setup did not complete', { stage, reason, ignoredMessages })
+  const expired = (): ChannelAuthStep =>
+    stage === 'registration' ? EXPIRED : { state: 'expired', message: terminalMessages[stage] }
   let expiry: ReturnType<typeof setTimeout> | undefined
   const expire = () => {
-    initial.resolve(EXPIRED)
+    progress.step = timedOut ? expired() : EXPIRED
+    initial.resolve(progress.step)
     verified.resolve(undefined)
-    progress.step = EXPIRED
   }
   lifetime.addEventListener('abort', expire, { once: true })
 
@@ -118,7 +148,13 @@ export function beginFeishuPairing(
         addons: {
           preset: false,
           scopes: {
-            tenant: ['im:message.p2p_msg:readonly', 'im:message:send_as_bot', 'im:message:update', 'im:resource'],
+            tenant: [
+              'im:message.p2p_msg:readonly',
+              'im:message:send_as_bot',
+              'im:message:update',
+              'im:resource',
+              'application:application:self_manage',
+            ],
           },
           events: { items: { tenant: ['im.message.receive_v1'] } },
           callbacks: { items: ['card.action.trigger'] },
@@ -131,7 +167,10 @@ export function beginFeishuPairing(
           if (!Number.isFinite(expireIn) || expireIn <= 0) throw new Error('Invalid Feishu QR lifetime')
           const qr = qrPayload(url)
           const remaining = Math.min(MAX_PAIRING_SECONDS, expireIn) * 1000
-          expiry = setTimeout(() => cancel.abort(), remaining)
+          expiry = setTimeout(() => {
+            timedOut = true
+            cancel.abort()
+          }, remaining)
           expiry.unref()
           progress.step = { state: 'qr', qrPayload: qr, expiresAt: new Date(Date.now() + remaining).toISOString() }
           initial.resolve(progress.step)
@@ -146,33 +185,59 @@ export function beginFeishuPairing(
         typeof appSecret !== 'string' ||
         !appSecret ||
         appSecret.length > 4096 ||
-        (user?.open_id !== undefined && !ownerIdPattern.test(user.open_id))
+        (user?.open_id && !ownerIdPattern.test(user.open_id))
       )
         throw new Error('Incomplete Feishu registration')
       const region = user?.tenant_brand === 'lark' || progress.lark ? 'lark' : 'feishu'
-      const challenge = `${LINK_PREFIX}${randomBytes(16).toString('hex')}`
-      progress.step = { state: 'scanned', hint: 'Connecting to the authorized bot…' }
+      const authorizedAt = Date.now()
+      stage = 'socket'
+      progress.step = { state: 'scanned', hint: '正在打开已授权飞书机器人的长连接…' }
       const gateway = deps.gateway()
-      let peer: VerifiedPeer | undefined
+      let owner = user?.open_id
+      let bot: Awaited<ReturnType<PairingGateway['pairingBot']>> | undefined
+      let peer: FirstPrivateMessage | undefined
       try {
-        const bot = await gateway.start(
+        // The developer console needs a live socket before it will save long-connection delivery.
+        await gateway.startPairing(
           { appId, appSecret },
           region,
           async (raw) => {
-            if (lifetime.aborted) return
-            const match = privateProof(raw, appId, challenge, user?.open_id)
+            if (lifetime.aborted || stage !== 'waiting-for-private-message' || !owner || !bot) return
+            const match = firstPrivateMessage(raw, appId, bot.botId, owner, authorizedAt)
             if (match) verified.resolve(match)
+            else ignoredMessages = Math.min(ignoredMessages + 1, 999)
           },
           lifetime,
-          async () => {},
         )
         lifetime.throwIfAborted()
-        const platform = region === 'lark' ? 'Lark' : 'Feishu'
+        stage = 'bot-unavailable'
+        while (!bot) {
+          try {
+            bot = await gateway.pairingBot()
+          } catch (error) {
+            lifetime.throwIfAborted()
+            if (error instanceof FeishuError && error.reason === 'API' && error.status === WRONG_APP_SECRET) throw error
+            progress.step = {
+              state: 'scanned',
+              hint: '长连接已打开。请在飞书开放平台启用机器人、保存「使用长连接接收事件」和消息订阅，再发布应用。',
+            }
+            await wait(BOT_PUBLISH_RETRY_MS, undefined, { signal: lifetime })
+          }
+        }
+        lifetime.throwIfAborted()
+        if (!owner) {
+          stage = 'identity-missing'
+          owner = await gateway.appCreator()
+          lifetime.throwIfAborted()
+          if (!ownerIdPattern.test(owner)) throw new FeishuError('APP_CREATOR')
+        }
+        stage = 'waiting-for-private-message'
+        const platform = region === 'lark' ? 'Lark' : '飞书'
         const host = region === 'lark' ? 'applink.larksuite.com' : 'applink.feishu.cn'
-        const name = bot.botName ? `“${bot.botName}”` : 'the bot you authorized'
+        const name = bot.botName ? `「${bot.botName}」` : '刚授权的机器人'
         progress.step = {
           state: 'scanned',
-          hint: `Open ${name} in ${platform} (https://${host}/client/bot/open?appId=${appId}) and send this exact text in a private message: ${challenge}`,
+          hint: `请在${platform}打开${name}（https://${host}/client/bot/open?appId=${appId}），发送一条普通私聊消息完成绑定。绑定成功后就可以发送任务。`,
         }
         peer = await verified.promise
       } finally {
@@ -186,19 +251,20 @@ export function beginFeishuPairing(
         }
     } catch (error) {
       const code = (error as { code?: string } | null)?.code
-      progress.step =
-        lifetime.aborted || code === 'expired_token'
-          ? EXPIRED
-          : {
-              state: 'failed',
-              code: 'feishu-pairing-failed',
-              message:
-                code === 'access_denied'
-                  ? 'Feishu authorization was declined.'
-                  : 'Feishu pairing failed. Check that the app is published and its bot and long connection are enabled.',
-            }
+      if (code === 'expired_token') timedOut = true
+      if (timedOut) progress.step = expired()
+      else if (lifetime.aborted) progress.step = EXPIRED
+      else {
+        warn(code === 'access_denied' ? 'declined' : 'platform-error')
+        progress.step = {
+          state: 'failed',
+          code: `feishu-${stage}`,
+          message: code === 'access_denied' ? '飞书授权已拒绝。请刷新二维码并确认授权。' : terminalMessages[stage],
+        }
+      }
       initial.resolve(progress.step)
     } finally {
+      if (timedOut) warn('expired')
       if (expiry) clearTimeout(expiry)
       lifetime.removeEventListener('abort', expire)
     }

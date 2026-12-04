@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 ![Feishu](assets/feishu.png)
 
-`@agnes/channel-feishu` **0.1.4**. Feishu and Lark WebSocket channel using the AGH channel bridge.
+`@agnes/channel-feishu` **0.1.5**. Feishu and Lark WebSocket channel using the AGH channel bridge.
 
 ## Requirements
 
@@ -12,19 +12,19 @@ AGH contract version >=0.1.0 **with the unified channel bridge and Extension API
 
 ## Install
 
-Once listed, install through **Plugins → Market** and review its permissions. For a locally built 0.1.4 package, use **Plugins → Add plugin** and select `agnes-channel-feishu-0.1.4.tgz`. The earlier Git release is available directly:
+Once listed, install through **Plugins → Market** and review its permissions. For a locally built 0.1.5 package, use **Plugins → Add plugin** and select `agnes-channel-feishu-0.1.5.tgz`. Once the version tag is published, the release is also available directly:
 
 ```sh
-agh plugins add git:https://github.com/lzc970718/agh-plugin-feishu.git#v0.1.3
+agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
 ```
 
 Tags resolve to immutable Git commits. Release commits include the complete `dist/` runtime, local icon and third-party notices; consumers do not need npm install or a sibling AGH checkout. A `.tgz` archive can also be installed from **Plugins → Add plugin**. Inspect the requested network, credential, storage and managed-service capabilities before trusting and enabling it.
 
 ## Bind a Feishu or Lark bot
 
-On an AGH build with bot onboarding in **Channels**, choose **Feishu → Bind bot** and complete the native approval. Scan the platform QR code to authorize a bot application. Choose a new bot for a new connection, or choose the same original bot if AGH offers reauthorization. Your tenant may require publishing the application or approving its messaging permissions and long-connection event subscription before the bot can receive the confirmation.
+On an AGH build with bot onboarding in **Channels**, choose **Feishu → Bind bot** and complete the native approval. Scan the platform QR code to authorize a bot application. Choose a new bot for a new connection, or choose the same original bot if AGH offers reauthorization. If the bot is awaiting publication, keep the setup open. In Feishu Open Platform, enable the bot, save long-connection delivery for `im.message.receive_v1`, and publish the app. Some tenants require administrator approval.
 
-Open the bot shown in the setup prompt. In your private chat with it, send the displayed one-time confirmation text. When Feishu reports the account that scanned the QR code, send the confirmation from that same account. Once binding finishes, choose **Enter conversation** in Channels to open the dedicated AGH conversation. The confirmation text never becomes a conversation message.
+Open the bot shown in the setup prompt and send an ordinary private message to finish binding. Use the account that scanned the QR code. If Feishu omits the scanner's identity, the app's verified creator sends the message instead. That fallback uses the app's **Manage app resources** permission. Once binding finishes, choose **Enter conversation** in Channels. The first private message confirms the binding. Send another message to start the task.
 
 Existing administrator-configured applications can continue using the public AGH extension APIs with saved App ID and App Secret, the correct Feishu/Lark region and a published app with long-connection messaging enabled. The host owns authorization, credentials, session routing and lifecycle. See the [Chinese guide](README.zh-CN.md) for platform setup, attachments and supported features.
 

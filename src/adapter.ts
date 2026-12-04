@@ -151,7 +151,7 @@ export class FeishuAdapter implements ChannelAdapter {
     }
     if (!incoming) return
     const { event, media } = incoming
-    if (isFeishuPairingText(event.text)) return
+    if (isFeishuPairingText(event.text) || event.messageId === this.peer?.pairingMessageId) return
     if (
       this.peer &&
       (event.chat.type !== 'dm' ||

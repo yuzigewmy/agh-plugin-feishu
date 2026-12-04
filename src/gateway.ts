@@ -2,7 +2,7 @@ import { FeishuError } from './errors.js'
 import type { Credentials, Domain, Gateway, Media } from './contracts.js'
 import { sdkSocket, type Socket, type SocketFactory } from './sdk-socket.js'
 // Feishu documents 10015 as a wrong App Secret. Classify it only at the tenant token endpoint.
-const WRONG_APP_SECRET = 10015
+export const WRONG_APP_SECRET = 10015
 const origins = { feishu: 'https://open.feishu.cn', lark: 'https://open.larksuite.com' } as const
 export class RealGateway implements Gateway {
   ready = false
@@ -25,6 +25,62 @@ export class RealGateway implements Gateway {
     onCardAction: (raw: unknown) => Promise<void>,
     onInvalidAppSecret?: () => void,
   ) {
+    return this.openSocket(
+      { credentials, domain, onMessage, signal, onCardAction, onInvalidAppSecret },
+      () => this.readBot(),
+    )
+  }
+  async startPairing(
+    credentials: Credentials,
+    domain: Domain,
+    onMessage: (raw: unknown) => Promise<void>,
+    signal: AbortSignal,
+  ): Promise<void> {
+    await this.openSocket(
+      { credentials, domain, onMessage, signal, onCardAction: async () => {} },
+      async () => {},
+    )
+  }
+  async pairingBot() {
+    return this.readBot(true)
+  }
+  async appCreator(): Promise<string> {
+    const appId = this.credentials?.appId
+    if (!appId) throw new FeishuError('CANCELLED')
+    const result = await this.json(
+      `/open-apis/application/v6/applications/${encodeURIComponent(appId)}?lang=en_us&user_id_type=open_id`,
+      'GET',
+    )
+    const app = (result.data as {
+      app?: { app_id?: unknown; creator_id?: unknown; online_version_id?: unknown }
+    } | undefined)?.app
+    if (app?.app_id !== appId || typeof app.creator_id !== 'string' ||
+      typeof app.online_version_id !== 'string' || !app.online_version_id)
+      throw new FeishuError('APP_CREATOR')
+    return app.creator_id
+  }
+  private async readBot(requireActive = false) {
+    const result = await this.json('/open-apis/bot/v3/info', 'GET')
+    const bot = result.bot as { open_id?: unknown; app_name?: unknown; activate_status?: unknown } | undefined
+    if (typeof bot?.open_id !== 'string' || !bot.open_id.length || (requireActive && bot.activate_status !== 2))
+      throw new FeishuError('BOT_ID')
+    const botName = typeof bot.app_name === 'string'
+      ? bot.app_name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
+      : ''
+    return { botId: bot.open_id, ...(botName ? { botName } : {}) }
+  }
+  private async openSocket<T>(
+    options: {
+      credentials: Credentials
+      domain: Domain
+      onMessage: (raw: unknown) => Promise<void>
+      signal: AbortSignal
+      onCardAction: (raw: unknown) => Promise<void>
+      onInvalidAppSecret?: () => void
+    },
+    beforeSocket: () => Promise<T>,
+  ): Promise<T> {
+    const { credentials, domain, onMessage, signal, onCardAction, onInvalidAppSecret } = options
     await this.stop()
     signal.throwIfAborted()
     this.abort = new AbortController()
@@ -38,9 +94,7 @@ export class RealGateway implements Gateway {
     signal.addEventListener('abort', cancel, { once: true })
     this.removeAbort = () => signal.removeEventListener('abort', cancel)
     try {
-      const bot = await this.json('/open-apis/bot/v3/info', 'GET')
-      const botInfo = bot.bot as { open_id?: unknown; app_name?: unknown } | undefined
-      if (typeof botInfo?.open_id !== 'string' || !botInfo.open_id.length) throw new FeishuError('BOT_ID')
+      const prepared = await beforeSocket()
       if (version !== this.version) throw new FeishuError('CANCELLED')
       await new Promise<void>((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined
@@ -94,10 +148,7 @@ export class RealGateway implements Gateway {
         }
       })
       if (version !== this.version || signal.aborted) throw new FeishuError('CANCELLED')
-      const botName = typeof botInfo.app_name === 'string'
-        ? botInfo.app_name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
-        : ''
-      return { botId: botInfo.open_id, ...(botName ? { botName } : {}) }
+      return prepared
     } catch (error) {
       if (version === this.version) await this.stop()
       throw error instanceof FeishuError ? error : new FeishuError('CONNECT')

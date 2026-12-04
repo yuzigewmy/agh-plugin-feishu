@@ -13,6 +13,9 @@ function fixture(
     domain?: 'feishu' | 'lark'
     apiError?: boolean
     tokenError?: number
+    botStatus?: number
+    creatorAppId?: string
+    creatorVersion?: string
   } = {},
 ) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -37,7 +40,19 @@ function fixture(
       return Response.json(options.tokenError
         ? { code: options.tokenError }
         : { code: 0, tenant_access_token: 'synthetic-token', expire: 7200 })
-    if (url.endsWith('/bot/v3/info')) return Response.json({ code: 0, bot: { open_id: 'ou_bot' } })
+    if (url.endsWith('/bot/v3/info'))
+      return Response.json({ code: 0, bot: { open_id: 'ou_bot', activate_status: options.botStatus ?? 2 } })
+    if (url.includes('/application/v6/applications/'))
+      return Response.json({
+        code: 0,
+        data: {
+          app: {
+            app_id: options.creatorAppId ?? 'cli_synthetic',
+            creator_id: 'ou_creator',
+            online_version_id: options.creatorVersion ?? 'version-1',
+          },
+        },
+      })
     if (url.includes('/resources/'))
       return options.redirect
         ? new Response(null, {
@@ -86,6 +101,45 @@ function fixture(
   }
 }
 describe('Feishu HTTP and official WS lifecycle boundary', () => {
+  it('opens the setup socket before looking up an active bot', async () => {
+    const options = { botStatus: 1 }
+    const f = fixture(options)
+    try {
+      await f.gateway.startPairing(
+        { appId: 'cli_synthetic', appSecret: 'synthetic' }, 'feishu', async () => {}, f.stop.signal,
+      )
+      expect(f.gateway.ready).toBe(true)
+      expect(f.calls).toEqual([])
+      await expect(f.gateway.pairingBot()).rejects.toThrow('BOT_ID')
+      expect(f.gateway.ready).toBe(true)
+      options.botStatus = 2
+      await expect(f.gateway.pairingBot()).resolves.toEqual({ botId: 'ou_bot' })
+    } finally {
+      await f.gateway.stop()
+    }
+  })
+
+  it('reads only the connected Lark app creator and requires its published version', async () => {
+    const options = { creatorAppId: 'cli_synthetic', creatorVersion: 'published' }
+    const f = fixture(options)
+    try {
+      await f.gateway.startPairing(
+        { appId: 'cli_synthetic', appSecret: 'synthetic' }, 'lark', async () => {}, f.stop.signal,
+      )
+      await expect(f.gateway.appCreator()).resolves.toBe('ou_creator')
+      expect(f.calls.at(-1)?.url).toBe(
+        'https://open.larksuite.com/open-apis/application/v6/applications/cli_synthetic?lang=en_us&user_id_type=open_id',
+      )
+      options.creatorAppId = 'cli_other'
+      await expect(f.gateway.appCreator()).rejects.toThrow('APP_CREATOR')
+      options.creatorAppId = 'cli_synthetic'
+      options.creatorVersion = ''
+      await expect(f.gateway.appCreator()).rejects.toThrow('APP_CREATOR')
+    } finally {
+      await f.gateway.stop()
+    }
+  })
+
   it.each([[10015, true], [10013, false]] as const)(
     'uses tenant token error %i to require reauthorization only for an invalid App Secret',
     async (tokenError, expired) => {

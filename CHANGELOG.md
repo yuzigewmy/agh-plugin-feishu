@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- Finish binding after the first ordinary private message from the verified scanner or published app creator.
+- Open the pairing socket before checking publication and keep it available while the operator enables events and publishes the bot.
+- Ignore messages from before authorization and prevent a retry of the binding message from starting a task.
+
 ## 0.1.4
 
 - Add Feishu and Lark bot onboarding through the official device registration SDK, with one-time confirmation in a private message.

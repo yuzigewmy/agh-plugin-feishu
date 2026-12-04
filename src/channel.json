@@ -1,7 +1,7 @@
 {
   "id": "feishu",
   "displayName": "飞书",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "auth": {
     "modes": [
       "qr"
@@ -13,7 +13,8 @@
       "appSecret",
       "ownerOpenId",
       "ownerChatId",
-      "region"
+      "region",
+      "pairingMessageId"
     ]
   },
   "connection": {
@@ -39,7 +40,8 @@
     "optional": [
       "ownerOpenId",
       "ownerChatId",
-      "region"
+      "region",
+      "pairingMessageId"
     ],
     "exposes": []
   },

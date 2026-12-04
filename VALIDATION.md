@@ -1,5 +1,11 @@
 # Validation and acceptance
 
+## 0.1.5 Feishu and Lark onboarding
+
+Node.js 24.20.0: typecheck, 88 tests, build, and packaged provider registration passed. Synthetic fixtures exercised an initially unpublished bot with the long connection held open, authenticated creator fallback, rejection of other senders and stale events, and suppression of a retry of the first message.
+
+Approval, publication, and connection to a real Feishu or Lark tenant require platform acceptance testing.
+
 ## 0.1.4 QR onboarding
 
 Synthetic tests exercise first QR delivery, region selection, private proof, matching the scanner when supplied, timeout and cancellation, verified-target discovery, owner-only messages and card actions, and suppression of later pairing commands on an already-running bot. The build and test suite use Node.js 24.20.0.

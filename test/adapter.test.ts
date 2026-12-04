@@ -44,13 +44,14 @@ describe('managed Feishu provider and adapter', () => {
   it('discovers the verified DM and isolates messages and cards', async () => {
     const peer = { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: 'feishu' } as const
     const accountId = scopedAccountId('cli_synthetic', peer)
-    const f = await connected(peer)
+    const f = await connected({ ...peer, pairingMessageId: 'om_pairing' })
     try {
       expect(f.states).toHaveBeenCalledWith({ status: 'connected', accountId })
       expect(await f.adapter.listChats()).toEqual({
         chats: [{ id: 'oc_chat', routeId: segment('oc_chat'), chatType: 'dm' }],
       })
       const valid = payload()
+      await f.gateway.emit({ ...valid, message: { ...valid.message, message_id: 'om_pairing' } })
       await f.gateway.emit(payload('text', { text: 'group' }, true))
       await f.gateway.emit({ ...valid, sender: { ...valid.sender, sender_id: { open_id: 'ou_other' } } })
       await f.gateway.emit({ ...valid, message: { ...valid.message, chat_id: 'oc_other' } })

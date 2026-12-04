@@ -15,6 +15,9 @@ Primary references used for implementation:
 - Message sending: https://open.feishu.cn/document/server-docs/im-v1/message/create
 - Message-resource download: https://open.feishu.cn/document/server-docs/im-v1/message-resource/get
 - App Secret error 10015: https://open.feishu.cn/document/server-docs/api-call-guide/generic-error-code
+- App creator identity and publication metadata: https://open.feishu.cn/document/server-docs/application-v6/application/get
+- Long-connection subscription setup: https://open.feishu.cn/document/ukTMukTMukTM/uYDNxYjL2QTM24iN0EjN/event-subscription-configure-
+- Message creation timestamps: https://open.feishu.cn/document/server-docs/im-v1/message/intro
 - Bot metadata: https://open.feishu.cn/document/client-docs/bot-v3/obtain-bot-info
 - WSClient cancellation and handshake cleanup fixes: https://github.com/larksuite/node-sdk/issues/197
 
