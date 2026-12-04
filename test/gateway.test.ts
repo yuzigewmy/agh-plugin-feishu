@@ -1,5 +1,7 @@
 import { queuedMessageHandler, sdkHandlers } from '../src/sdk-socket.js'
 import { describe, it, expect, vi } from 'vitest'
+import { FeishuAdapter } from '../src/adapter.js'
+import { feishuProvider } from '../src/index.js'
 import { RealGateway } from '../src/gateway.js'
 import type { SocketFactory, SocketOptions } from '../src/sdk-socket.js'
 import { png } from './helpers.js'
@@ -10,6 +12,7 @@ function fixture(
     notReady?: boolean
     domain?: 'feishu' | 'lark'
     apiError?: boolean
+    tokenError?: number
   } = {},
 ) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -31,7 +34,9 @@ function fixture(
     const url = String(input)
     calls.push({ url, init: init ?? {} })
     if (url.includes('tenant_access_token'))
-      return Response.json({ code: 0, tenant_access_token: 'synthetic-token', expire: 7200 })
+      return Response.json(options.tokenError
+        ? { code: options.tokenError }
+        : { code: 0, tenant_access_token: 'synthetic-token', expire: 7200 })
     if (url.endsWith('/bot/v3/info')) return Response.json({ code: 0, bot: { open_id: 'ou_bot' } })
     if (url.includes('/resources/'))
       return options.redirect
@@ -81,6 +86,31 @@ function fixture(
   }
 }
 describe('Feishu HTTP and official WS lifecycle boundary', () => {
+  it.each([[10015, true], [10013, false]] as const)(
+    'uses tenant token error %i to require reauthorization only for an invalid App Secret',
+    async (tokenError, expired) => {
+      const f = fixture({ tokenError })
+      const adapter = new FeishuAdapter(feishuProvider.manifest, f.gateway)
+      const onStateChange = vi.fn()
+      await expect(adapter.connect({
+        credentials: {
+          appId: 'cli_synthetic',
+          appSecret: 'synthetic',
+          ownerOpenId: 'ou_user',
+          ownerChatId: 'oc_chat',
+          region: 'feishu',
+        },
+        signal: f.stop.signal,
+        log: { info() {}, warn() {}, error() {} },
+        onEvent() {},
+        onStateChange,
+      })).rejects.toThrow(`Feishu API (${tokenError})`)
+      expect(onStateChange.mock.calls).toEqual(
+        expired ? [[{ status: 'auth-expired', code: 'invalid-app-secret' }]] : [],
+      )
+    },
+  )
+
   it.each(['feishu', 'lark'] as const)(
     'authenticates to the fixed %s origin and downloads real bounded bytes',
     async (domain) => {

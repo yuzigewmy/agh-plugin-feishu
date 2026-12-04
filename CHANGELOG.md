@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Add Feishu and Lark bot onboarding through the official device registration SDK, with one-time confirmation in a private message.
+- Restrict scanned connections to the verified sender and DM, and consume the confirmation without storing it in conversation history.
+- Require a channel-onboarding-capable AGH host with Extension API ^5.26.0.
+
 ## Native questions and approvals (unreleased)
 
 - Requires Extension API ^5.15.0 for authenticated native question submission and managed-session interaction routing.

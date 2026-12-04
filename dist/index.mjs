@@ -15801,7 +15801,7 @@ var require_websocket = __commonJS({
     var http3 = __require("http");
     var net = __require("net");
     var tls = __require("tls");
-    var { randomBytes, createHash: createHash3 } = __require("crypto");
+    var { randomBytes: randomBytes2, createHash: createHash4 } = __require("crypto");
     var { Duplex, Readable: Readable2 } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -16352,7 +16352,7 @@ var require_websocket = __commonJS({
         }
       }
       const defaultPort = isSecure ? 443 : 80;
-      const key = randomBytes(16).toString("base64");
+      const key = randomBytes2(16).toString("base64");
       const request = isSecure ? https2.request : http3.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
@@ -16487,7 +16487,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -16856,7 +16856,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter2 = __require("events");
     var http3 = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash3 } = __require("crypto");
+    var { createHash: createHash4 } = __require("crypto");
     var extension2 = require_extension();
     var PerMessageDeflate2 = require_permessage_deflate();
     var subprotocol2 = require_subprotocol();
@@ -17163,7 +17163,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -19655,10 +19655,10 @@ var require_minimal2 = __commonJS({
 });
 
 // src/channel.json
-var channel_default = { id: "feishu", displayName: "\u98DE\u4E66", version: "0.1.3", connection: { modes: ["websocket"], default: "websocket" }, capabilities: { edit: true, card: true, thread: false, attachment: true, reactions: false, typing: false, voice: true }, credentials: { required: ["appId", "appSecret"], optional: [], exposes: [] }, limits: { textChars: 8e3, cardBytes: 3e4, editWindowMs: 12096e5, rate: { perChatPerMin: 20, perAccountPerSec: 10 } }, events: { supported: ["message", "cardAction"] }, displayNames: { en: "Feishu", "zh-CN": "\u98DE\u4E66" }, icon: "data:image/png;base64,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" };
+var channel_default = { id: "feishu", displayName: "\u98DE\u4E66", version: "0.1.4", auth: { modes: ["qr"], default: "qr", sessionBinding: true, credentialKeys: ["appId", "appSecret", "ownerOpenId", "ownerChatId", "region"] }, connection: { modes: ["websocket"], default: "websocket" }, capabilities: { edit: true, card: true, thread: false, attachment: true, reactions: false, typing: false, voice: true }, credentials: { required: ["appId", "appSecret"], optional: ["ownerOpenId", "ownerChatId", "region"], exposes: [] }, limits: { textChars: 8e3, cardBytes: 3e4, editWindowMs: 12096e5, rate: { perChatPerMin: 20, perAccountPerSec: 10 } }, events: { supported: ["message", "cardAction"] }, displayNames: { en: "Feishu", "zh-CN": "\u98DE\u4E66" }, icon: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAABmJLR0QA/wD/AP+gvaeTAAAR7UlEQVR42u1beZBdVZn/fefc7e29JZ2lQ8hOQmIWwiYggRnBAUYEFBAVgcKogxgVEcqhrBnLqWEKBwtwIGwCQ1AZjIgwOCGyBYFEkpgFsm8kne50en2v+713l3PON3+810lnM0sviVX5qrq6q9599373d37f9jungZN20k7aSTtpJ6zREV21ZkH31QJ8hN/pa2MGpASUIuxsUgCATAo455oTAKATwZiBjQsBpYFUtcCO7QzHZgQRcN7njyNAThpY9msJQCOMrkDMuxPALgDOAHOdoE0R+eKryBd+hfPO0Fj2ISAthtbAJ/sHJOuwV0gPCCKGMUCkGuHY42FZnwIzDygDGYAQBqnE9fDcq+WZX/m8XvmBod89Rvy5yxkvPQpc+fXjGGJvPEdobGIAKUwa9yhc54sghOWcNJChagA48IP7UZG+A8ZIjLlIY80C4PTPHK8k/RogLaArLzDjXADVBktfugtx714QmfJVYgBB0gAkCv61iNkvgIVEqDSyOeCiG44Tg5b8truKCNTWCIShQnP7FahIzYOUGTCXnB44Fglo04CWtrMA7ITrCEwaZ/D6u8A1tx2nKvbaM0BXATAGmDjaQltOQYrJSMRfhGOPBbM6orzWN1Z6Vhj9CrWVN8APJdY3aqQs4Lxr++whRxcWl3wVqKwAXn0f+MLdCo5toaH5Q2ytPx9htBhEVtnxgTALgIFtfxEf77oc2bzG0IzEoiUnQB+0+LdAVQYgARR9iU2bNIbVJeA5z8OxLt+zugMRakQCSv0Fj/7ybNQ3RvjmlwnxOOOC606ARnHlK6Xk3ZkXOOdqxqfOlnjgnmcRc68HDxhIpdznB9+AJR+FYYmpl2s8+1PgxjtPgE569aul30EkMHkS4I41WPHKL+A6Nw8Qk0ositQGrFo/A36Qx6g6wqg6xuhZA5yDDmZTLgOa24Cib/D+nxnhWoFpV9yCIHqqDE5/5yQBZg1LjseEUV/CJ6cDQwcJbGw9Dkn6UHbxlwGtAdtivLeCkV8tMO3yWxCEzwwQSKVI8NzZmPQPhEmXaqSZ8PYvT7Bh9U//A0gC/JAw6xoCeYzlv/8NPPfqAQg3BjOhM38JLGshAIkxp2hUTj8BGNRt518LMAGxGGPpAoB3ANniF2HM6wPQAhgIAlznyxgxGBg1DFi45ARjULct+hVgWYA2Ah9tMhhaU4lT696EbU3dU3X6g0Glib8Fu5ongtCCiiTFr3uJnZoziVUnkfRI2CmADZgZxm+GcFKs/FYOWpYxCQtW4hTk1z60F6Az7zAy8rNseSkDALn6Zdjw/Nm9d3fNAkAIIF+QaGvXkNYYDK5eBCmHgdn00+ymwSzhh5/HlPj8+P0dbnIhhVA+Mxs0L/rKPhcPuewPUEUfwk6COC+U3y50mGMTthkhXCbpgM6624AIFPmKhJSGDWPZ/X2UKla8Atg2EIYWglBB6wuQSS2EFC4YfS+XGCgQLLB6El7sVqodLDk1mSvO+XmNCZqHCDs9iOx0AmwkwKEu7OwQdqYpym9vTE24Pa+LjbC9JJg1ha2rpA6zhqbfHj4bFVvuIxFfJR1LWm5cMzP83C589MTw3ju99HdAKgGEkQXLUsgXb0HMfRJEfRdq3Xz0iAEiscNfn/ne5h/Ddf8ewBlEYiSAzAFZhQ1ApJhNE5g3gNWf2OiF2m9awiYKhZUAzZjDzEZtiYL2i0ykttuxuHRTGQ0Cmj96BVtf/sfeOb/gaWDmVGDYdGD9OxZcR6Fx9wPwnG/3urJx+SchgIiNvbKg3Tc7Ya/zBQUsDwEl782/RKWqQvvekM1mNtEzRhXmCwARCWu07VUvkK47QivosJCXRitUT7i096t76U3Ae0uBAMCHazSGnEV49IU7oPSicmXTx8wam4C4YPuDfJT+1wad/o9d0l2ct6nIsnxftR8oosxaWfqbqYwIA1y+ngzIGkXS+7Gw4j+gGXOYuysLs9kQFho/I+zkVkHCcpMpBQCdDWuxdt6k3gH1zvOAJQEigaJvwBiDwVWLIWXNUcu3psQasSsy8Xmtxl2clyAijtHez3spozDrl/3dH13VXUkkAEUkxjux2je133Za2NWhIr/LGnERcPadEzHppi29A+iC6wDHAZJxg8qMhYrUZhSC22HMkb9Sd0glBduLu6LMPQ3svpe3OC5K4Jheg2MAWGC9UReabrZiad3NoH0mY2bdFBV2fxaU+LObtOzW9dsiEozk4AxW/2JE74Da8hYw6kJg+58s2FJhd+tjcJyvHTYfdXsZF+z9pl0lft0m2SYBh441SA+5BEYVLiZhvw2S1v69iASgiWStHRv0urTocjaxqHrCJCtRW0WwPEy+tbF3LtQ3AygC23ZqvLoI2NZwF7TZWM5H5pBuEwBPcPzJligxr83imBCw+hQcDYDYRPcLO/U2kWVJO6P2Z1APCQHEzKyD7LfcqopHOIIMc20sbM/AGKx4OHXsrrw4F6hMA5mUhBAaRf8ypJL/C8KBDWQ3OC4h/kQLx17NEqdlb0PpoEvAbLbrQuMMo/Kt0q0it3ISi0NLCGACseVmHo6yxZ8tvY945termHUkE7VJXHgvY8INK47Nnau+ASTiwLQrNOIxieFDXkUUPV4GRx8EHI4/3oLYH3LEmT4HZ28O1OEDVnx4q5MZb8VrZ3CY3YhDMainixqAxSZaGHTWf4khmr10jRVkOzTALG0Lq58YevQuPfVT4KY7gD8+Q+hoZ7jJWoyuWwop68DM5ckKcAmJx1qMtyArONVf4JAAq61R9uPprIOsjA8ishPcsWTOYech6tZzSNifdlMjllpO4gJhJVRyyHBpJzLCTg7BjO8wJt64/ujcuvn7paF29AjGxAkSo4Y3oRj8qNSSwJTB0YlHmiPv/3KiH8KqBwkYbNSDVnpk1q4cZ2WX/5B1sfmo5A4LgCZhnWJ71W+qYtddC+6FOvXCFLPxrVzDCujIYNLNW4/OtQtvALIFiHdXaUyeKjDzyqcQqDchScImnfivZvIWdlqcEX2ZjPdnj2TWW4P2db8I2tdC+206c8a96Fz1kz0A8RHeTJb1X0gnce/Ft4evbVpQP8JEkUoNmSzjVSNErOpUzLyTcdqXVh25IPVhA8YtvAvYvALILQQs9UMIVsmHd5P3eo44I6ifwNnDHujo517N9JxXM0VG2c0s7OTeEJoxh6OjnIf25CWwaTfK/27lKfFnyAJl6yNZbN+lheUxScbqx2r/6o0qz3kQZMUACBjpy463btO472o7vfyyZfYWPYUdMuB+29I2AAk2amuU2zqdjcpasWoiK8Edf/5OrxTF7rykQSIj7PjTHTujl3ev23WKjgIVH1Qn7Hhcrp//Lxh2/jxMvmXHQW+SPuMnaF/8bUy761awCS2/YalOTLs7Vfm7S34/AODsZQ+rh5zM6KxbOc7KLv9nVvmGfV/2GBh0CDbpnFbFf23dNP8hOzkiqh59gdQ+MwnHEDEMgL88UHrfijPvK23lsyYZq5U66FBEcgxZ7nwiayoI/Q1OiT2st0a5LVPZ6E7LqybpVXLbe9/sU026B5tkUtrJ/xw04YYPkjWf+LvMUFvXTHBY2IEMi62CVYTTvroNzrhbkW34I4RTIe3UaEFEioT8rLBjS4jskiTL/X5SxAAM1sHPnYrxnW7VRKtz84tsouKBL9hLBu3PJgNAghnGhC9x1PVD1v4aacdIxDNCFwu89YPHIN2M8FuWKjZRzKs+499JWHMA6pYlZP+DAwE2W6PstmkAcsLNEITk7NIf9OuuBnXPciDSQrpXSq/qL+RkHg/yLaeGHU1aBV1se9UsQMqtOH2WVzNzOQl7DkC6R6XEAAAEYbs/dWsm5tzq02TtJ+9m1bVzALZ99r5kWbAiS9rJW72KMauFk55LHIxsWffC8CjsmkfSe4OEc1qPXY7+P4BFZJiNZTnJZaNPO/Px7913I7xYzDQvm4v8ugcO/pU+DLG/NiWLEsM419W60WQbV1WEhd2amUlIR4BESdQ74pbsWMARMMo3bmKQSA+eeAkJa2FYaJXblizXg8bE0PzO7AFj0MEYVQaKUunB4zPDp1yja8dfIeOVowUAmKhYOntFZZm4z8GRMFFRuYlBonrkeXODYrCwo3GNvOe35+vaCZlDgjNQDNo3kTMDRCRkiTRBvh351g3It21BWGwHwBDCAoQsk870JqRKKxMVTCxdJwaNmrW+ZlTVOUPHo2PLB6DGjUv54/lnHnbGGkijbqeNKoWTm6iElzobFcPPQDG7E/nWTSjm6qHCrnJkWKBusLr19cPVCipda1QIAjgzZBpVjThXSUmzCx3oWPe2kmGxXScrDq9CDDRAB6wuGwZrgMhCsnokktUjEQU+/Gw98h3bEHQ2QoWdYGNAQpbBEmWJn/ZrjBnMCqwViCRimTpUDJuhE5V1lgr9OyzPW8QMK3mKpboaklh+f/wEBmifFcc+rLJsD6nasUgNHgsVhgi6mlDM1sPvakTkd8CooHyodt90KqQN262Alx6GZNU4xDJDIgiyo2LX3KoxyQeDHOTKX9+jJl314yMC5wQB6CCsYgZHJTlRWA4SVSOQqB4BoxgqzEMFOaigC0aHADNIWJBOHLabhuWlIS0JAJHRsE0YvvzhH6687dybXhft2z82gyd+Bp0NG47YpRMLoAPySClyupkFItheEk4subc17bHjweUUZRQrENlG+2+0bHjxer3tDdO+fTsJaXGschjWPD3mbx2ggzNrT85iHKRn2hOqURmcNzt2vH5l/Ws3FKbM3iWkkzSsI6x8pO6oHv23AdBBgaCDzYIKYJtN9Er7joXXfvzSZ4tTZjcKYXvGKB+r5tYc9dOs0p40/Q0CdcB8xQBsExXmrnhy2G1XPZfldO1OIWzXsA6xau7gY1uOad8KVgjp9OfJr/5tPLt3XdgoE+W/l6hOPaQCyEJ7vZFuhlkrrJpbdcwPEKz9fysHtcTA/RtBX814BoDFRm2KCk2fEtJ9yO+MrEL7LkPksAkLvQIHAESiOv2CjjqvZ9Yde8Qv9KNM3jfhpEoLytIof67fuWOG37HrfZLayjVuUEE+xyrMYvXjQ3r9MFHMFSWE83xY2H26UcXnwNxDrjihgDJlf6jEmmilDnKznKT3zeTgUfnE4DHSjsfUoPGnA6YDa58Z3zeTdnuTy7WTLpCxioouGHt+VGh5nYQ9hohGgUj0iPOB/s/CnjmGy8qDYKPqjSr8IN+0+p/yTRu3eBUjZFQIGExGBwGW3u+h7aMn+q5mzvhueWso7BTStWn5z2IaAKbM3v1p6aTvFsKZVQYKPZyV/QgW96hKFroPFhi1yajig4WWFU/bbqYzc+o4EeQETbzG1c9dSJj4lQ1Y++z4PneGAGDqbQUMnRxDrhEotBalm/HYnkCmsA2IdrbOlHZsNkn3c0RiEEDdRwq6jyvRfj/HWqK5h2zb/VHAWr2tVeFx7WdfBheD5NCRFPmWKLa1aMDA8mJY/Vh1f3Zde23SjRsQFVuhIx/p4TOlnUhykIchUgjaPqpw0iMvFZZ3FZE1i0jWHkTc6rn6h81/Bwp2DGaTh9EfGBO9rIPsS3XnD9usfCC7RZEOjfQ7dmoSDkvLQaRyWPvU2P5uSw+08de+j9z2N2Gidgw960fSTSew5F7SY696C1F+G7yaqSk3OXSGsBLnkbDPJmFNJBJ1AGKgIxMpmQ2ISLPRTQBvZB0uM9p/N/LbFpudyxtkxXBkTjsfzBBBZyTyTSt1YshMlhbQuOxh7HzrtgFJgn81JMZf9x4qx50L5QPF1m3kJIZKJ+Fy8xro3WuBqpGPoti2DqrYYo+8+OEhUb6pzk2fWsdshqji7mqSXtKO13hlVS9Shea85VV1SDe1O8jt2CnsxI5807KGT3zt012FJqD+rVVI1H4C0oaIClqExaxp+/j3Jiq0o+qUS7Bu3uTjMdgcmdVd9AhaN/0G8ZopqJn4VfLSY4T04hSvlNz5rq9l3IMzClj8syO75TlzGM5IwI4BQTNE0GlE2BWwjto4MXK4ES5QrNdY8eDxnYJ6VYnGfeEdmKgLAChVN4uU30Z2bDCRtEqSMgOm3EmRAEiWJj82QFRoYuGkOMzt4O//9wS+BcDYz72GzS9dipN20k7aSTtpJ+2I7P8BZ19xUuPLIBUAAAAASUVORK5CYII=" };
 
 // src/adapter.ts
-import { createHash as createHash2, randomUUID } from "node:crypto";
+import { createHash as createHash3, randomUUID } from "node:crypto";
 import { sessionKeyFor } from "@agnes/plugin-runtime/channel-contract";
 
 // src/events.ts
@@ -19874,494 +19874,8 @@ function neutralizeMarkdown(text) {
   }).replace(LINK_SEQUENCE, "]\u200B$1").replace(TAG, "<\u200B");
 }
 
-// src/adapter.ts
-var FeishuAdapter = class {
-  constructor(manifest, gateway, domain = "feishu") {
-    this.manifest = manifest;
-    this.gateway = gateway;
-    this.domain = domain;
-  }
-  manifest;
-  gateway;
-  domain;
-  epoch = 0;
-  connected = false;
-  appId = "";
-  botId = "";
-  options;
-  abort = new AbortController();
-  tail = Promise.resolve();
-  queued = 0;
-  connecting;
-  chats = /* @__PURE__ */ new Map();
-  async connect(options) {
-    await this.disconnect();
-    options.signal.throwIfAborted();
-    const { appId, appSecret } = options.credentials;
-    if (typeof appId !== "string" || !appId || appId.length > 256 || typeof appSecret !== "string" || !appSecret || appSecret.length > 4096)
-      throw new FeishuError("CREDENTIALS");
-    this.appId = appId;
-    this.options = options;
-    this.abort = new AbortController();
-    const epoch = this.epoch;
-    const abort = () => {
-      void this.disconnect().catch(() => {
-      });
-    };
-    options.signal.addEventListener("abort", abort, { once: true });
-    this.removeAbort = () => options.signal.removeEventListener("abort", abort);
-    try {
-      this.connecting = this.gateway.start(
-        { appId, appSecret },
-        this.domain,
-        (raw) => this.receive(raw, epoch, (value) => this.deliver(value, epoch)),
-        this.abort.signal,
-        (raw) => this.receive(raw, epoch, (value) => this.deliverCardAction(value, epoch))
-      );
-      const info = await this.connecting;
-      if (epoch !== this.epoch || options.signal.aborted) throw new FeishuError("CANCELLED");
-      this.botId = info.botId;
-      this.connected = true;
-    } catch (error) {
-      if (epoch === this.epoch) await this.disconnect();
-      throw error;
-    }
-  }
-  removeAbort;
-  async disconnect() {
-    this.epoch++;
-    this.connected = false;
-    this.abort.abort();
-    this.removeAbort?.();
-    this.removeAbort = void 0;
-    this.options = void 0;
-    this.appId = "";
-    this.botId = "";
-    this.chats.clear();
-    await this.gateway.stop();
-    await this.tail;
-    this.connecting = void 0;
-  }
-  receive(raw, epoch, process2) {
-    if (epoch !== this.epoch) return Promise.resolve();
-    if (this.queued >= 64) throw new FeishuError("QUEUE_LIMIT");
-    this.queued++;
-    const current = this.tail.catch(() => {
-    }).then(async () => {
-      try {
-        await this.connecting;
-      } catch {
-        return;
-      }
-      await process2(raw);
-    }).finally(() => {
-      this.queued--;
-    });
-    this.tail = current.catch(() => {
-      this.options?.log.warn("Feishu inbound processing failed");
-    });
-    return current;
-  }
-  async deliver(raw, epoch) {
-    if (epoch !== this.epoch || !this.options || !this.connected) return;
-    let incoming;
-    try {
-      incoming = normalize(raw, this.appId, this.botId);
-    } catch {
-      this.options.log.warn("Feishu invalid inbound event");
-      return;
-    }
-    if (!incoming) return;
-    const { event, media } = incoming;
-    const failed = [];
-    let remaining = MAX_MEDIA_BYTES;
-    for (const resource of media.slice(0, MAX_MEDIA_COUNT)) {
-      try {
-        if (remaining <= 0) throw new FeishuError("LIMIT");
-        const downloaded = await this.gateway.download(event.messageId, resource, remaining);
-        if (epoch !== this.epoch) return;
-        if (!(downloaded.bytes instanceof Uint8Array) || downloaded.bytes.length > remaining)
-          throw new FeishuError("LIMIT");
-        remaining -= downloaded.bytes.length;
-        event.attachments.push({
-          name: resource.name,
-          mime: downloaded.mime,
-          bytes: downloaded.bytes,
-          sizeBytes: downloaded.bytes.length
-        });
-      } catch (error) {
-        if (epoch !== this.epoch) return;
-        failed.push(JSON.stringify(resource.name) + "\uFF1A" + mediaFailure(error));
-      }
-    }
-    if (media.length > MAX_MEDIA_COUNT) failed.push("\u9644\u4EF6\u8D85\u8FC7 50 \u4E2A");
-    if (failed.length)
-      event.text += "\n[\u98DE\u4E66\u9644\u4EF6\u672A\u80FD\u540C\u6B65\uFF1A" + failed.join("\uFF1B") + "\u3002\u8BF7\u68C0\u67E5\u5E94\u7528\u6743\u9650\u3001\u7F51\u7EDC\u6216\u6587\u4EF6\u5927\u5C0F\u540E\u91CD\u53D1\u3002]";
-    if (epoch !== this.epoch || !this.options) return;
-    this.confirm(event.chat.id, event.chat.type);
-    this.options.onEvent(event);
-  }
-  confirm(chatId, type) {
-    if (this.chats.size >= 1024 && !this.chats.has(chatId)) this.chats.delete(this.chats.keys().next().value);
-    this.chats.set(chatId, type);
-  }
-  async deliverCardAction(raw, epoch) {
-    if (epoch !== this.epoch || !this.options || !this.connected) return;
-    let click;
-    try {
-      click = normalizeCardAction(raw);
-    } catch {
-      this.options.log.warn("Feishu invalid card callback");
-      return;
-    }
-    if (!click) return;
-    if (click.appId && click.appId !== this.appId) return;
-    if (click.cardChatId !== click.chatId) {
-      this.options.log.warn("Feishu card callback from a chat other than the card chat");
-      return;
-    }
-    const type = this.chats.get(click.chatId) ?? click.chatType;
-    if (!type) {
-      this.options.log.warn("Feishu card callback from an unknown chat type");
-      return;
-    }
-    this.confirm(click.chatId, type);
-    this.options.onEvent({
-      kind: "cardAction",
-      eventId: click.eventId,
-      accountId: this.appId,
-      at: click.at,
-      chat: { id: click.chatId, type },
-      sender: { userId: click.userId, raw: {} },
-      cardBizId: click.messageId,
-      value: click.value,
-      ...click.formValues ? { formValues: click.formValues } : {}
-    });
-  }
-  toSession(event, context) {
-    if (event.kind !== "message") return null;
-    const content = event.text.trim() ? [{ type: "text", text: event.text.trim() }] : [];
-    for (const attachment of event.attachments) {
-      if (!attachment.bytes || attachment.bytes.length > MAX_MEDIA_BYTES) continue;
-      const bytes = attachment.bytes, data = Buffer.from(bytes).toString("base64");
-      const mime = bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n) ? "image/png" : bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 ? "image/jpeg" : void 0;
-      if (mime) content.push({ type: "image", data, mimeType: mime });
-      else
-        content.push({
-          type: "file",
-          data,
-          name: attachment.name,
-          mimeType: /^[\w!#$&^_.+-]+\/[\w!#$&^_.+-]+$/.test(attachment.mime) ? attachment.mime : "application/octet-stream"
-        });
-    }
-    if (!content.length) return null;
-    return {
-      sessionKey: sessionKeyFor({
-        ...context,
-        channel: this.manifest.id,
-        chat: { ...event.chat, id: segment(event.chat.id) }
-      }),
-      credential: this.credentialOf(event),
-      eventId: event.eventId,
-      messageId: event.messageId,
-      content,
-      kind: "message"
-    };
-  }
-  resolveScope(event) {
-    return { scope: event.chat.id, isDirectMessage: event.chat.type === "dm" };
-  }
-  credentialOf(event) {
-    return {
-      kind: "channel",
-      channel: this.manifest.id,
-      accountId: event.accountId,
-      userId: event.sender.userId,
-      chatId: event.chat.id,
-      chatType: event.chat.type,
-      raw: {}
-    };
-  }
-  capabilities() {
-    return { ...this.manifest.capabilities };
-  }
-  render(node, _context) {
-    if (node.kind === "assistant") return { blocks: [{ kind: "text", markdown: node.text }] };
-    if (node.kind === "artifact")
-      return { blocks: [{ kind: "text", markdown: `\u9644\u4EF6\uFF1A${node.name}\uFF08\u8BF7\u5728 AGH \u4E2D\u67E5\u770B\uFF09` }] };
-    return null;
-  }
-  renderApproval(request, decisionKey) {
-    return { blocks: [{ kind: "approval", title: "\u9700\u8981\u5BA1\u6279", ...request, ...decisionKey ? { decisionKey } : {} }] };
-  }
-  onApprovalAction(event) {
-    if (event.kind !== "cardAction" || !event.value.startsWith("approval:")) return null;
-    try {
-      const value = JSON.parse(event.value.slice(9));
-      if (!["allowed-once", "allowed-session", "rejected"].includes(String(value.v))) return null;
-      const verdict = value.v;
-      const approverCredential = this.credentialOf(event);
-      if (typeof value.d === "string" && value.d.length > 0 && value.d.length <= 512)
-        return { decisionKey: value.d, verdict, approverCredential };
-      if (typeof value.r === "number" && Number.isSafeInteger(value.r) && value.r > 0)
-        return { requestSeq: value.r, verdict, approverCredential };
-    } catch {
-    }
-    return null;
-  }
-  onSurfaceAction(event) {
-    if (event.kind !== "cardAction" || !event.value.startsWith("surface:") || !event.formValues) return null;
-    try {
-      const meta = JSON.parse(event.value.slice(8));
-      if (typeof meta.s !== "string" || !meta.s || typeof meta.u !== "string" || !meta.u || typeof meta.a !== "string" || !meta.a || typeof meta.r !== "number" || !Number.isSafeInteger(meta.r) || meta.r < 1 || !Array.isArray(meta.f) || meta.f.length > 64) return null;
-      const input = /* @__PURE__ */ Object.create(null);
-      const selection = /* @__PURE__ */ Object.create(null);
-      for (const [i, entry] of meta.f.entries()) {
-        if (!Array.isArray(entry) || entry.length !== 5 || typeof entry[0] !== "string" || !entry[0] || entry[1] !== "input" && entry[1] !== "selection" || entry[2] !== null && (typeof entry[2] !== "string" || !entry[2]) || typeof entry[3] !== "boolean" || !["text", "single", "multi"].includes(entry[4])) return null;
-        let value = event.formValues[`f${i}`];
-        if (entry[3]) {
-          const custom = event.formValues[`x${i}`];
-          if (custom !== void 0 && typeof custom !== "string") return null;
-          const additional = custom?.trim();
-          if (additional) {
-            if (entry[4] === "multi") {
-              if (value !== void 0 && !Array.isArray(value)) return null;
-              value = [.../* @__PURE__ */ new Set([...value ?? [], ...additional.split(/\r?\n/u).map((part) => part.trim()).filter(Boolean)])];
-              if (value.length > 100) return null;
-            } else value = additional;
-          }
-        }
-        if (value === void 0) continue;
-        if (entry[1] === "selection") selection[entry[0]] = Array.isArray(value) ? value : [value];
-        else if (entry[2]) {
-          const key = entry[2];
-          const existing = input[key];
-          if (existing !== void 0 && (!existing || typeof existing !== "object" || Array.isArray(existing))) return null;
-          input[key] = { ...existing ?? {}, [entry[0]]: value };
-        } else input[entry[0]] = value;
-      }
-      return { sessionId: meta.s, surfaceId: meta.u, revision: meta.r, actionId: meta.a, input, selection };
-    } catch {
-      return null;
-    }
-  }
-  onSlotAction(event) {
-    if (event.kind !== "cardAction") return null;
-    const match = /^slot:(\d+):(.+)$/.exec(event.value);
-    const requestSeq = Number(match?.[1]);
-    if (!match || !Number.isSafeInteger(requestSeq) || requestSeq < 1 || match[2].length > 128) return null;
-    return { requestSeq, actionId: match[2], credential: this.credentialOf(event) };
-  }
-  async update(reference, message) {
-    const type = this.chats.get(reference.chatId) ?? reference.chatType;
-    if (!this.connected || !this.gateway.ready || !type || reference.accountId && reference.accountId !== this.appId) throw new FeishuError("TARGET_UNCONFIRMED");
-    if (!reference.messageId || reference.cardBizId && reference.cardBizId !== reference.messageId)
-      throw new FeishuError("EDIT_UNSUPPORTED");
-    const block = message.blocks.length === 1 ? message.blocks[0] : void 0;
-    if (!reference.cardBizId) {
-      if (block?.kind !== "text" || [...block.markdown].length > 8e3) throw new FeishuError("EDIT_UNSUPPORTED");
-      const epoch2 = this.epoch;
-      await this.gateway.updateText(reference.messageId, neutralizeMarkdown(block.markdown));
-      if (epoch2 !== this.epoch) throw new FeishuError("CANCELLED");
-      return;
-    }
-    const card = block?.kind === "card" ? cardPayload(block, type, reference.chatId) : block?.kind === "surface" ? surfacePayload(block, type, reference.chatId) : block?.kind === "approval" ? approvalPayload(block, type, reference.chatId) : block?.kind === "text" ? cardPayload({ kind: "card", title: "", body: block.markdown }, type, reference.chatId) : null;
-    if (!card) throw new FeishuError("EDIT_UNSUPPORTED");
-    if (new TextEncoder().encode(JSON.stringify(card)).length > this.manifest.limits.cardBytes) throw new FeishuError("TOO_LARGE");
-    const epoch = this.epoch;
-    await this.gateway.updateCard(reference.messageId, card);
-    if (epoch !== this.epoch) throw new FeishuError("CANCELLED");
-  }
-  async send(target, message) {
-    const type = this.chats.get(target.chatId) ?? (target.accountId === this.appId ? target.chatType : void 0);
-    if (!this.connected || !this.gateway.ready || !type || target.accountId && target.accountId !== this.appId)
-      throw new FeishuError("TARGET_UNCONFIRMED");
-    if (message.blocks.length !== 1 && message.blocks.some((b) => b.kind === "surface" || b.kind === "approval"))
-      throw new FeishuError("EDIT_UNSUPPORTED");
-    const epoch = this.epoch;
-    let sequence = 0, last = "", cardId = "";
-    const key = target.deliveryKey ?? randomUUID();
-    const uuidOf = (part) => createHash2("sha256").update(JSON.stringify([key, sequence++, part])).digest("hex").slice(0, 48);
-    const settled = () => {
-      if (epoch !== this.epoch) throw new FeishuError("CANCELLED");
-    };
-    let run = [];
-    const flush = async () => {
-      const chars = [...neutralizeMarkdown(run.filter(Boolean).join("\n\n"))];
-      run = [];
-      for (let index = 0; index < chars.length; index += 8e3) {
-        settled();
-        const part = chars.slice(index, index + 8e3).join("");
-        last = await this.gateway.send(target.chatId, part, uuidOf(part));
-        settled();
-      }
-    };
-    for (const block of message.blocks) {
-      if (block.kind !== "card" && block.kind !== "surface" && block.kind !== "approval") {
-        run.push(blockText(block));
-        continue;
-      }
-      await flush();
-      const card = block.kind === "card" ? cardPayload(block, type, target.chatId) : block.kind === "surface" ? surfacePayload(block, type, target.chatId) : approvalPayload(block, type, target.chatId);
-      if (!card) continue;
-      if (new TextEncoder().encode(JSON.stringify(card)).length > this.manifest.limits.cardBytes)
-        throw new FeishuError("TOO_LARGE");
-      settled();
-      last = cardId = await this.gateway.sendCard(target.chatId, card, uuidOf(JSON.stringify(card)));
-      settled();
-    }
-    await flush();
-    if (!last) throw new FeishuError("EMPTY_MESSAGE");
-    return { chatId: target.chatId, messageId: cardId || last, accountId: this.appId, ...type === "dm" || type === "group" ? { chatType: type } : {}, ...cardId ? { cardBizId: cardId } : {} };
-  }
-};
-function blockText(block) {
-  switch (block.kind) {
-    case "text":
-      return block.markdown;
-    case "link":
-      return block.title + " " + block.url;
-    case "file":
-      return block.name + "\uFF08\u8BF7\u5728 AGH \u4E2D\u67E5\u770B\uFF09";
-    case "table":
-      return [block.title ? `\u3010${block.title}\u3011` : "", block.columns.join(" | "), ...block.rows.map((row) => row.join(" | "))].filter(Boolean).join("\n");
-  }
-}
-function approvalKey(block) {
-  if (block.decisionKey) {
-    try {
-      const id = block.decisionKey.split("/").map(decodeURIComponent)[1];
-      return id?.slice(0, 6);
-    } catch {
-      return void 0;
-    }
-  }
-  return block.requestSeq === void 0 ? void 0 : `#${block.requestSeq}`;
-}
-var BUTTON_TYPE = { primary: "primary", danger: "danger" };
-function cardPayload(block, chatType, chatId) {
-  const markdown = [block.body, ...(block.fields ?? []).map(([name, value]) => `**${name}**: ${value}`)].filter(Boolean).join("\n");
-  const elements = markdown ? [{ tag: "markdown", content: neutralizeMarkdown(markdown) }] : [];
-  for (const action of block.actions ?? [])
-    elements.push({
-      tag: "button",
-      text: { tag: "plain_text", content: action.label },
-      type: (action.style && BUTTON_TYPE[action.style]) ?? "default",
-      behaviors: [
-        {
-          type: "callback",
-          value: {
-            id: block.requestSeq === void 0 ? action.id : `slot:${block.requestSeq}:${action.id}`,
-            t: chatType,
-            c: chatId
-          }
-        }
-      ]
-    });
-  if (!block.title && !elements.length) return null;
-  return {
-    schema: "2.0",
-    config: { update_multi: true },
-    ...block.title ? { header: { title: { tag: "plain_text", content: block.title } } } : {},
-    body: { elements }
-  };
-}
-function approvalPayload(block, chatType, chatId) {
-  const choices = {
-    allow_once: { label: "\u672C\u6B21\u5141\u8BB8", verdict: "allowed-once", style: "primary" },
-    allow_always: { label: "\u672C\u4F1A\u8BDD\u5141\u8BB8", verdict: "allowed-session", style: "primary" },
-    reject_once: { label: "\u672C\u6B21\u62D2\u7EDD", verdict: "rejected", style: "danger" }
-  };
-  const actions = [];
-  for (const option of block.options) {
-    if (!(option in choices)) continue;
-    const choice = choices[option];
-    if (!block.decisionKey && !block.requestSeq) continue;
-    const id = "approval:" + JSON.stringify({ ...block.decisionKey ? { d: block.decisionKey } : { r: block.requestSeq }, v: choice.verdict });
-    if (id.length <= 512) actions.push({ id, label: choice.label, style: choice.style });
-  }
-  const key = approvalKey(block);
-  return cardPayload({
-    kind: "card",
-    title: block.title,
-    body: [
-      block.summary,
-      `\u98CE\u9669\uFF1A${block.risk}`,
-      block.expiresAt ? `\u622A\u6B62\uFF1A${block.expiresAt}` : "",
-      key ? `\u4E5F\u53EF\u56DE\u590D\u300C\u540C\u610F ${key}\u300D\u6216\u300C\u62D2\u7EDD ${key}\u300D` : ""
-    ].filter(Boolean).join("\n"),
-    actions
-  }, chatType, chatId);
-}
-function surfacePayload(block, chatType, chatId) {
-  const elements = [];
-  if (block.body) elements.push({ tag: "markdown", content: neutralizeMarkdown(block.body) });
-  if (block.form.state === "closed") {
-    elements.push({ tag: "markdown", content: neutralizeMarkdown(block.form.summary) });
-  } else {
-    const metadata = "surface:" + JSON.stringify({
-      s: block.sessionId,
-      u: block.surfaceId,
-      r: block.revision,
-      a: block.form.actionId,
-      f: block.form.fields.map((field) => [field.name, field.binding, field.inputKey ?? null, field.kind !== "text" && field.allowFreeText === true, field.kind])
-    });
-    if (metadata.length <= 512 && block.form.fields.length <= 64) {
-      const fields = [];
-      for (const [i, field] of block.form.fields.entries()) {
-        const custom = field.kind !== "text" && field.allowFreeText === true;
-        const common = { name: `f${i}`, required: field.required && !custom };
-        if (field.kind === "text") fields.push({
-          tag: "input",
-          ...common,
-          label: { tag: "plain_text", content: field.label },
-          ...field.multiline ? { input_type: "multiline_text" } : {},
-          max_length: Math.min(Number.isInteger(field.maxLength) && field.maxLength > 0 ? field.maxLength : 1e3, 1e3)
-        });
-        else {
-          if (field.options.length) fields.push({
-            tag: field.kind === "single" ? "select_static" : "multi_select_static",
-            ...common,
-            placeholder: { tag: "plain_text", content: field.label },
-            options: field.options.map((option) => ({ text: { tag: "plain_text", content: option.label }, value: option.value }))
-          });
-          if (custom) fields.push({
-            tag: "input",
-            name: `x${i}`,
-            max_length: 1e3,
-            required: field.required && !field.options.length,
-            label: { tag: "plain_text", content: field.options.length ? "\u5176\u4ED6\uFF08\u53EF\u586B\u5199\uFF09" : field.label },
-            ...field.kind === "multi" ? { input_type: "multiline_text", placeholder: { tag: "plain_text", content: "\u6BCF\u884C\u586B\u5199\u4E00\u9879" } } : {}
-          });
-        }
-      }
-      for (const field of block.form.fields) if (field.kind !== "text") {
-        for (const option of field.options) if (option.description)
-          elements.push({ tag: "markdown", content: neutralizeMarkdown(`${option.label}\uFF1A${option.description}`) });
-      }
-      if (block.form.fields.some((field) => field.kind === "text" ? !Number.isInteger(field.maxLength) || field.maxLength > 1e3 || field.maxLength < 1 : field.allowFreeText === true)) {
-        elements.push({ tag: "markdown", content: neutralizeMarkdown(`\u98DE\u4E66\u8F93\u5165\u6846\u6700\u591A\u586B\u5199 1000 \u4E2A\u5B57\u7B26\uFF1B\u8F83\u957F\u7684\u56DE\u7B54\u8BF7\u5728 AGH \u4E2D\u586B\u5199\uFF1A${block.fallbackUrl}`) });
-      }
-      fields.push({
-        tag: "button",
-        name: "submit",
-        form_action_type: "submit",
-        type: "primary",
-        text: { tag: "plain_text", content: block.form.submitLabel },
-        behaviors: [{ type: "callback", value: { id: metadata, t: chatType, c: chatId } }]
-      });
-      elements.push({ tag: "form", name: "question", elements: fields });
-    } else {
-      elements.push({ tag: "markdown", content: neutralizeMarkdown(`\u8BF7\u5728 AGH \u4E2D\u586B\u5199\uFF1A${block.fallbackUrl}`) });
-    }
-  }
-  return {
-    schema: "2.0",
-    config: { update_multi: true },
-    header: { title: { tag: "plain_text", content: block.title } },
-    body: { elements }
-  };
-}
+// src/pairing.ts
+import { createHash as createHash2, randomBytes } from "node:crypto";
 
 // node_modules/axios/lib/helpers/bind.js
 function bind(fn, thisArg) {
@@ -26577,6 +26091,7 @@ var import_websocket_server = __toESM(require_websocket_server(), 1);
 var wrapper_default = import_websocket.default;
 
 // node_modules/@larksuiteoapi/node-sdk/es/index.js
+import { gzipSync } from "zlib";
 function __rest(s, e) {
   var t = {};
   for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
@@ -28289,6 +27804,290 @@ var EExecStatus;
   EExecStatus2[EExecStatus2["FAILED"] = 3] = "FAILED";
   EExecStatus2[EExecStatus2["OTHER"] = 4] = "OTHER";
 })(EExecStatus || (EExecStatus = {}));
+function assertPlainObject(value, path2) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${path2} must be an object`);
+  }
+}
+function assertAllowedKeys(obj, allowed, path2) {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.includes(key)) {
+      throw new Error(`${path2}.${key} is not allowed; allowed keys: ${allowed.join(", ")}`);
+    }
+  }
+}
+function validateStringArray(value, path2) {
+  if (value === void 0) {
+    return void 0;
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`${path2} must be an array of strings`);
+  }
+  value.forEach((item, idx) => {
+    if (typeof item !== "string" || item === "") {
+      throw new Error(`${path2}[${idx}] must be a non-empty string`);
+    }
+  });
+  return value;
+}
+function normalizeAddons(addons) {
+  assertPlainObject(addons, "addons");
+  assertAllowedKeys(addons, ["preset", "scopes", "events", "callbacks"], "addons");
+  let itemCount = 0;
+  const pick = (value, path2) => {
+    var _a;
+    const items = validateStringArray(value, path2);
+    itemCount += (_a = items === null || items === void 0 ? void 0 : items.length) !== null && _a !== void 0 ? _a : 0;
+    return items;
+  };
+  const normalized = {};
+  if (addons.preset !== void 0) {
+    if (typeof addons.preset !== "boolean") {
+      throw new Error("addons.preset must be a boolean");
+    }
+    normalized.preset = addons.preset;
+  }
+  if (addons.scopes !== void 0) {
+    assertPlainObject(addons.scopes, "addons.scopes");
+    assertAllowedKeys(addons.scopes, ["tenant", "user"], "addons.scopes");
+    normalized.scopes = {
+      tenant: pick(addons.scopes.tenant, "addons.scopes.tenant"),
+      user: pick(addons.scopes.user, "addons.scopes.user")
+    };
+  }
+  if (addons.events !== void 0) {
+    assertPlainObject(addons.events, "addons.events");
+    assertAllowedKeys(addons.events, ["items"], "addons.events");
+    if (addons.events.items !== void 0) {
+      assertPlainObject(addons.events.items, "addons.events.items");
+      assertAllowedKeys(addons.events.items, ["tenant", "user"], "addons.events.items");
+      normalized.events = {
+        items: {
+          tenant: pick(addons.events.items.tenant, "addons.events.items.tenant"),
+          user: pick(addons.events.items.user, "addons.events.items.user")
+        }
+      };
+    }
+  }
+  if (addons.callbacks !== void 0) {
+    assertPlainObject(addons.callbacks, "addons.callbacks");
+    assertAllowedKeys(addons.callbacks, ["items"], "addons.callbacks");
+    normalized.callbacks = {
+      items: pick(addons.callbacks.items, "addons.callbacks.items")
+    };
+  }
+  if (itemCount === 0 && addons.preset !== false) {
+    throw new Error("addons must contain at least one scope, event or callback");
+  }
+  return normalized;
+}
+function encodeAddons(addons) {
+  const json = JSON.stringify(normalizeAddons(addons));
+  return gzipSync(Buffer.from(json, "utf8")).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function createError(code, description) {
+  return { code, description };
+}
+var SDK_NAME = "node-sdk";
+var DEFAULT_FEISHU_DOMAIN = "accounts.feishu.cn";
+var DEFAULT_LARK_DOMAIN = "accounts.larksuite.com";
+var ENDPOINT = "/oauth/v1/app/registration";
+var AVATAR_MAX_COUNT = 6;
+function applyAppPreset(qrCodeUrl, preset) {
+  const { avatar, name, desc } = preset;
+  if (avatar !== void 0) {
+    const avatars = Array.isArray(avatar) ? avatar : [avatar];
+    if (avatars.length === 0) {
+      throw new Error("appPreset.avatar must contain at least 1 URL");
+    }
+    if (avatars.length > AVATAR_MAX_COUNT) {
+      throw new Error(`appPreset.avatar supports at most ${AVATAR_MAX_COUNT} URLs, got ${avatars.length}`);
+    }
+    avatars.forEach((url2, idx) => {
+      if (typeof url2 !== "string" || url2 === "") {
+        throw new Error(`appPreset.avatar[${idx}] must be a non-empty string`);
+      }
+      qrCodeUrl.searchParams.append("avatar", url2);
+    });
+  }
+  if (name !== void 0) {
+    qrCodeUrl.searchParams.set("name", name);
+  }
+  if (desc !== void 0) {
+    qrCodeUrl.searchParams.set("desc", desc);
+  }
+}
+function requestRegistration(baseUrl, params) {
+  var _a;
+  return __awaiter(this, void 0, void 0, function* () {
+    try {
+      const resp = yield defaultHttpInstance.post(`${baseUrl}${ENDPOINT}`, new URLSearchParams(params).toString(), {
+        headers: { "Content-Type": "application/x-www-form-urlencoded" }
+      });
+      return resp;
+    } catch (e) {
+      if (e instanceof AxiosError2 && ((_a = e.response) === null || _a === void 0 ? void 0 : _a.data)) {
+        return e.response.data;
+      }
+      throw e;
+    }
+  });
+}
+function begin(baseUrl) {
+  return requestRegistration(baseUrl, {
+    action: "begin",
+    archetype: "PersonalAgent",
+    auth_method: "client_secret",
+    request_user_info: "open_id"
+  });
+}
+function startPolling(ctx) {
+  return new Promise((resolve, reject) => {
+    var _a, _b;
+    let { baseUrl, interval } = ctx;
+    let domainSwitched = false;
+    let pollTimer = null;
+    let expireTimer = null;
+    let settled = false;
+    const cleanup = () => {
+      var _a2;
+      if (pollTimer !== null) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      if (expireTimer !== null) {
+        clearTimeout(expireTimer);
+        expireTimer = null;
+      }
+      (_a2 = ctx.signal) === null || _a2 === void 0 ? void 0 : _a2.removeEventListener("abort", onAbort);
+    };
+    const succeed = (result) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
+    const fail = (err) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const scheduleNextPoll = () => {
+      if (settled) {
+        return;
+      }
+      pollTimer = setTimeout(poll, interval);
+    };
+    const onAbort = () => {
+      fail(createError("abort", "Registration was aborted"));
+    };
+    if ((_a = ctx.signal) === null || _a === void 0 ? void 0 : _a.aborted) {
+      return fail(createError("abort", "Registration was aborted"));
+    }
+    (_b = ctx.signal) === null || _b === void 0 ? void 0 : _b.addEventListener("abort", onAbort, { once: true });
+    expireTimer = setTimeout(() => {
+      fail(createError("expired_token", "Polling timed out"));
+    }, ctx.expireIn);
+    const poll = () => __awaiter(this, void 0, void 0, function* () {
+      var _c, _d, _e, _f, _g, _h;
+      if (settled) {
+        return;
+      }
+      try {
+        const pollRes = yield requestRegistration(baseUrl, {
+          action: "poll",
+          device_code: ctx.deviceCode
+        });
+        if (settled) {
+          return;
+        }
+        if (((_c = pollRes.user_info) === null || _c === void 0 ? void 0 : _c.tenant_brand) === "lark" && !domainSwitched) {
+          baseUrl = ctx.larkBaseUrl;
+          domainSwitched = true;
+          (_d = ctx.onStatusChange) === null || _d === void 0 ? void 0 : _d.call(ctx, { status: "domain_switched" });
+          poll();
+          return;
+        }
+        if (pollRes.client_id && pollRes.client_secret) {
+          succeed({
+            client_id: pollRes.client_id,
+            client_secret: pollRes.client_secret,
+            user_info: pollRes.user_info
+          });
+          return;
+        }
+        switch (pollRes.error) {
+          case "authorization_pending":
+            (_e = ctx.onStatusChange) === null || _e === void 0 ? void 0 : _e.call(ctx, { status: "polling" });
+            break;
+          case "slow_down":
+            interval += 5e3;
+            (_f = ctx.onStatusChange) === null || _f === void 0 ? void 0 : _f.call(ctx, { status: "slow_down", interval: interval / 1e3 });
+            break;
+          case "access_denied":
+          case "expired_token":
+            fail(createError(pollRes.error, (_g = pollRes.error_description) !== null && _g !== void 0 ? _g : "Unknown error"));
+            return;
+          default:
+            if (pollRes.error) {
+              fail(createError(pollRes.error, (_h = pollRes.error_description) !== null && _h !== void 0 ? _h : "Unknown error"));
+              return;
+            }
+            break;
+        }
+        scheduleNextPoll();
+      } catch (e) {
+        fail(e);
+      }
+    });
+    poll();
+  });
+}
+function registerApp(options) {
+  var _a, _b, _c, _d;
+  return __awaiter(this, void 0, void 0, function* () {
+    const { domain, source, signal, onQRCodeReady, onStatusChange, appPreset, addons, createOnly, appId } = options;
+    if (appId !== void 0 && (typeof appId !== "string" || appId === "")) {
+      throw new Error("appId must be a non-empty string");
+    }
+    const baseUrl = `https://${domain !== null && domain !== void 0 ? domain : DEFAULT_FEISHU_DOMAIN}`;
+    const beginRes = yield begin(baseUrl);
+    const qrCodeUrl = new URL(beginRes.verification_uri_complete);
+    qrCodeUrl.searchParams.set("from", "sdk");
+    qrCodeUrl.searchParams.set("source", source ? `${SDK_NAME}/${source}` : SDK_NAME);
+    qrCodeUrl.searchParams.set("tp", "sdk");
+    if (appPreset) {
+      applyAppPreset(qrCodeUrl, appPreset);
+    }
+    if (addons) {
+      qrCodeUrl.searchParams.set("addons", encodeAddons(addons));
+    }
+    if (createOnly === true) {
+      qrCodeUrl.searchParams.set("createOnly", "true");
+    }
+    if (appId) {
+      qrCodeUrl.searchParams.set("clientID", appId);
+    }
+    onQRCodeReady({
+      url: qrCodeUrl.toString(),
+      expireIn: (_a = beginRes.expires_in) !== null && _a !== void 0 ? _a : 600
+    });
+    return startPolling({
+      baseUrl,
+      deviceCode: beginRes.device_code,
+      interval: ((_b = beginRes.interval) !== null && _b !== void 0 ? _b : 5) * 1e3,
+      expireIn: ((_c = beginRes.expires_in) !== null && _c !== void 0 ? _c : 600) * 1e3,
+      larkBaseUrl: `https://${(_d = options.larkDomain) !== null && _d !== void 0 ? _d : DEFAULT_LARK_DOMAIN}`,
+      signal,
+      onStatusChange
+    });
+  });
+}
 var BLOCKED_V6 = [
   [BigInt("0xfe800000000000000000000000000000"), 10],
   [BigInt("0xfc000000000000000000000000000000"), 7],
@@ -28354,6 +28153,7 @@ function queuedMessageHandler(handler) {
 }
 
 // src/gateway.ts
+var WRONG_APP_SECRET = 10015;
 var origins = { feishu: "https://open.feishu.cn", lark: "https://open.larksuite.com" };
 var RealGateway = class {
   constructor(options = {}) {
@@ -28369,13 +28169,15 @@ var RealGateway = class {
   token;
   tokenRequest;
   removeAbort;
+  onInvalidAppSecret;
   rejectStart;
-  async start(credentials, domain, onMessage, signal, onCardAction) {
+  async start(credentials, domain, onMessage, signal, onCardAction, onInvalidAppSecret) {
     await this.stop();
     signal.throwIfAborted();
     this.abort = new AbortController();
     this.domain = domain;
     this.credentials = { ...credentials };
+    this.onInvalidAppSecret = onInvalidAppSecret;
     const version = this.version;
     const cancel = () => {
       void this.stop();
@@ -28437,7 +28239,8 @@ var RealGateway = class {
         }
       });
       if (version !== this.version || signal.aborted) throw new FeishuError("CANCELLED");
-      return { botId: botInfo.open_id };
+      const botName = typeof botInfo.app_name === "string" ? botInfo.app_name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
+      return { botId: botInfo.open_id, ...botName ? { botName } : {} };
     } catch (error) {
       if (version === this.version) await this.stop();
       throw error instanceof FeishuError ? error : new FeishuError("CONNECT");
@@ -28454,6 +28257,7 @@ var RealGateway = class {
     const socket = this.socket;
     this.socket = void 0;
     this.credentials = void 0;
+    this.onInvalidAppSecret = void 0;
     this.token = void 0;
     this.tokenRequest = void 0;
     socket?.close();
@@ -28550,6 +28354,10 @@ var RealGateway = class {
         throw new FeishuError("RESPONSE");
       this.token = { value: data.tenant_access_token, expires: Date.now() + data.expire * 1e3 };
       return this.token.value;
+    }).catch((error) => {
+      if (version === this.version && error instanceof FeishuError && error.reason === "API" && error.status === WRONG_APP_SECRET)
+        this.onInvalidAppSecret?.();
+      throw error;
     });
     this.tokenRequest = pending;
     try {
@@ -28613,11 +28421,710 @@ var RealGateway = class {
   }
 };
 
+// src/pairing.ts
+var LINK_PREFIX = "AGH LINK ";
+var MAX_PAIRING_SECONDS = 300;
+var EXPIRED = { state: "expired", message: "Feishu pairing expired. Start a new scan." };
+var ownerIdPattern = /^ou_[A-Za-z0-9_-]{1,240}$/;
+var chatIdPattern = /^oc_[A-Za-z0-9_-]{1,240}$/;
+function scopedAccountId(appId, peer) {
+  const identity2 = [appId, peer.region, peer.ownerOpenId, peer.ownerChatId];
+  return "feishu-" + createHash2("sha256").update(JSON.stringify(identity2)).digest("hex");
+}
+function isFeishuPairingText(text) {
+  return text.startsWith(LINK_PREFIX) && /^[a-f0-9]{32}$/u.test(text.slice(LINK_PREFIX.length));
+}
+function scopedPeer(credentials) {
+  const { ownerOpenId, ownerChatId, region } = credentials;
+  if (ownerOpenId === void 0 && ownerChatId === void 0 && region === void 0) return void 0;
+  if (!ownerOpenId || !ownerIdPattern.test(ownerOpenId) || !ownerChatId || !chatIdPattern.test(ownerChatId) || region !== "feishu" && region !== "lark")
+    throw new Error("Invalid Feishu pairing credentials");
+  return { ownerOpenId, ownerChatId, region };
+}
+function privateProof(raw, appId, challenge, scanner) {
+  try {
+    const envelope = record(raw);
+    const event = record(envelope.event ?? envelope);
+    const eventAppId = envelope.header ? record(envelope.header).app_id : envelope.app_id;
+    if (eventAppId !== void 0 && eventAppId !== appId) return;
+    const message = record(event.message);
+    const sender = record(event.sender);
+    if (message.chat_type !== "p2p" || message.message_type !== "text" || sender.sender_type !== "user") return;
+    const ownerOpenId = record(sender.sender_id).open_id;
+    const ownerChatId = message.chat_id;
+    if (typeof ownerOpenId !== "string" || !ownerIdPattern.test(ownerOpenId) || scanner !== void 0 && ownerOpenId !== scanner || typeof ownerChatId !== "string" || !chatIdPattern.test(ownerChatId) || typeof message.content !== "string" || message.content.length > 256 || record(JSON.parse(message.content)).text !== challenge)
+      return;
+    return { ownerOpenId, ownerChatId };
+  } catch {
+    return void 0;
+  }
+}
+function qrPayload(value) {
+  const url2 = new URL(value);
+  if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || url2.hash || url2.hostname !== "feishu.cn" && !url2.hostname.endsWith(".feishu.cn") && url2.hostname !== "larksuite.com" && !url2.hostname.endsWith(".larksuite.com"))
+    throw new Error("Invalid Feishu QR address");
+  return url2.href;
+}
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+function beginFeishuPairing(signal, deps = {
+  register: registerApp,
+  gateway: () => new RealGateway()
+}) {
+  const cancel = new AbortController();
+  const lifetime = AbortSignal.any([cancel.signal, signal]);
+  const initial = deferred();
+  const verified = deferred();
+  const progress = { step: EXPIRED, lark: false };
+  let showingQr = false;
+  let expiry;
+  const expire = () => {
+    initial.resolve(EXPIRED);
+    verified.resolve(void 0);
+    progress.step = EXPIRED;
+  };
+  lifetime.addEventListener("abort", expire, { once: true });
+  const work = (async () => {
+    try {
+      lifetime.throwIfAborted();
+      const result = await deps.register({
+        signal: lifetime,
+        source: "agnes-harness",
+        appPreset: { name: "Agnes Harness" },
+        addons: {
+          preset: false,
+          scopes: {
+            tenant: ["im:message.p2p_msg:readonly", "im:message:send_as_bot", "im:message:update", "im:resource"]
+          },
+          events: { items: { tenant: ["im.message.receive_v1"] } },
+          callbacks: { items: ["card.action.trigger"] }
+        },
+        onStatusChange({ status }) {
+          if (status === "domain_switched") progress.lark = true;
+        },
+        onQRCodeReady({ url: url2, expireIn }) {
+          lifetime.throwIfAborted();
+          if (!Number.isFinite(expireIn) || expireIn <= 0) throw new Error("Invalid Feishu QR lifetime");
+          const qr = qrPayload(url2);
+          const remaining = Math.min(MAX_PAIRING_SECONDS, expireIn) * 1e3;
+          expiry = setTimeout(() => cancel.abort(), remaining);
+          expiry.unref();
+          progress.step = { state: "qr", qrPayload: qr, expiresAt: new Date(Date.now() + remaining).toISOString() };
+          initial.resolve(progress.step);
+        }
+      });
+      lifetime.throwIfAborted();
+      const { client_id: appId, client_secret: appSecret, user_info: user } = result;
+      if (progress.step.state !== "qr" || typeof appId !== "string" || !/^cli_[A-Za-z0-9_-]{1,240}$/.test(appId) || typeof appSecret !== "string" || !appSecret || appSecret.length > 4096 || user?.open_id !== void 0 && !ownerIdPattern.test(user.open_id))
+        throw new Error("Incomplete Feishu registration");
+      const region = user?.tenant_brand === "lark" || progress.lark ? "lark" : "feishu";
+      const challenge = `${LINK_PREFIX}${randomBytes(16).toString("hex")}`;
+      progress.step = { state: "scanned", hint: "Connecting to the authorized bot\u2026" };
+      const gateway = deps.gateway();
+      let peer;
+      try {
+        const bot = await gateway.start(
+          { appId, appSecret },
+          region,
+          async (raw) => {
+            if (lifetime.aborted) return;
+            const match = privateProof(raw, appId, challenge, user?.open_id);
+            if (match) verified.resolve(match);
+          },
+          lifetime,
+          async () => {
+          }
+        );
+        lifetime.throwIfAborted();
+        const platform = region === "lark" ? "Lark" : "Feishu";
+        const host = region === "lark" ? "applink.larksuite.com" : "applink.feishu.cn";
+        const name = bot.botName ? `\u201C${bot.botName}\u201D` : "the bot you authorized";
+        progress.step = {
+          state: "scanned",
+          hint: `Open ${name} in ${platform} (https://${host}/client/bot/open?appId=${appId}) and send this exact text in a private message: ${challenge}`
+        };
+        peer = await verified.promise;
+      } finally {
+        await gateway.stop();
+      }
+      if (peer && !lifetime.aborted)
+        progress.step = {
+          state: "completed",
+          credentials: { appId, appSecret, ...peer, region },
+          accountMeta: { accountId: scopedAccountId(appId, { ...peer, region }) }
+        };
+    } catch (error) {
+      const code = error?.code;
+      progress.step = lifetime.aborted || code === "expired_token" ? EXPIRED : {
+        state: "failed",
+        code: "feishu-pairing-failed",
+        message: code === "access_denied" ? "Feishu authorization was declined." : "Feishu pairing failed. Check that the app is published and its bot and long connection are enabled."
+      };
+      initial.resolve(progress.step);
+    } finally {
+      if (expiry) clearTimeout(expiry);
+      lifetime.removeEventListener("abort", expire);
+    }
+  })();
+  return {
+    async next(stepSignal) {
+      stepSignal.throwIfAborted();
+      if (showingQr) return progress.step;
+      const first = await initial.promise;
+      stepSignal.throwIfAborted();
+      showingQr = true;
+      return first;
+    },
+    async cancel() {
+      cancel.abort();
+      progress.step = EXPIRED;
+      await work;
+    }
+  };
+}
+
+// src/adapter.ts
+var FeishuAdapter = class {
+  constructor(manifest, gateway, domain = "feishu") {
+    this.manifest = manifest;
+    this.gateway = gateway;
+    this.domain = domain;
+  }
+  manifest;
+  gateway;
+  domain;
+  epoch = 0;
+  connected = false;
+  appId = "";
+  accountId = "";
+  botId = "";
+  botName;
+  peer;
+  options;
+  abort = new AbortController();
+  tail = Promise.resolve();
+  queued = 0;
+  connecting;
+  chats = /* @__PURE__ */ new Map();
+  async connect(options) {
+    await this.disconnect();
+    options.signal.throwIfAborted();
+    const { appId, appSecret } = options.credentials;
+    if (typeof appId !== "string" || !appId || appId.length > 256 || typeof appSecret !== "string" || !appSecret || appSecret.length > 4096)
+      throw new FeishuError("CREDENTIALS");
+    const peer = scopedPeer(options.credentials);
+    this.peer = peer;
+    this.appId = appId;
+    this.accountId = peer ? scopedAccountId(appId, peer) : appId;
+    this.options = options;
+    this.abort = new AbortController();
+    const epoch = this.epoch;
+    const abort = () => {
+      void this.disconnect().catch(() => {
+      });
+    };
+    options.signal.addEventListener("abort", abort, { once: true });
+    this.removeAbort = () => options.signal.removeEventListener("abort", abort);
+    try {
+      this.connecting = this.gateway.start(
+        { appId, appSecret },
+        peer?.region ?? this.domain,
+        (raw) => this.receive(raw, epoch, (value) => this.deliver(value, epoch)),
+        this.abort.signal,
+        (raw) => this.receive(raw, epoch, (value) => this.deliverCardAction(value, epoch)),
+        peer ? () => {
+          if (epoch === this.epoch)
+            options.onStateChange?.({ status: "auth-expired", code: "invalid-app-secret" });
+        } : void 0
+      );
+      const info = await this.connecting;
+      if (epoch !== this.epoch || options.signal.aborted) throw new FeishuError("CANCELLED");
+      this.botId = info.botId;
+      this.botName = info.botName;
+      this.connected = true;
+      if (peer) this.confirm(peer.ownerChatId, "dm");
+      options.onStateChange?.({
+        status: "connected",
+        accountId: this.accountId,
+        ...info.botName ? { displayName: info.botName } : {}
+      });
+    } catch (error) {
+      if (epoch === this.epoch) await this.disconnect();
+      throw error;
+    }
+  }
+  removeAbort;
+  async disconnect() {
+    this.epoch++;
+    this.connected = false;
+    this.abort.abort();
+    this.removeAbort?.();
+    this.removeAbort = void 0;
+    this.options = void 0;
+    this.appId = "";
+    this.accountId = "";
+    this.botId = "";
+    this.botName = void 0;
+    this.peer = void 0;
+    this.chats.clear();
+    await this.gateway.stop();
+    await this.tail;
+    this.connecting = void 0;
+  }
+  receive(raw, epoch, process2) {
+    if (epoch !== this.epoch) return Promise.resolve();
+    if (this.queued >= 64) throw new FeishuError("QUEUE_LIMIT");
+    this.queued++;
+    const current = this.tail.catch(() => {
+    }).then(async () => {
+      try {
+        await this.connecting;
+      } catch {
+        return;
+      }
+      await process2(raw);
+    }).finally(() => {
+      this.queued--;
+    });
+    this.tail = current.catch(() => {
+      this.options?.log.warn("Feishu inbound processing failed");
+    });
+    return current;
+  }
+  async deliver(raw, epoch) {
+    if (epoch !== this.epoch || !this.options || !this.connected) return;
+    let incoming;
+    try {
+      incoming = normalize(raw, this.accountId, this.botId);
+    } catch {
+      this.options.log.warn("Feishu invalid inbound event");
+      return;
+    }
+    if (!incoming) return;
+    const { event, media } = incoming;
+    if (isFeishuPairingText(event.text)) return;
+    if (this.peer && (event.chat.type !== "dm" || event.chat.id !== this.peer.ownerChatId || event.sender.userId !== this.peer.ownerOpenId))
+      return;
+    const failed = [];
+    let remaining = MAX_MEDIA_BYTES;
+    for (const resource of media.slice(0, MAX_MEDIA_COUNT)) {
+      try {
+        if (remaining <= 0) throw new FeishuError("LIMIT");
+        const downloaded = await this.gateway.download(event.messageId, resource, remaining);
+        if (epoch !== this.epoch) return;
+        if (!(downloaded.bytes instanceof Uint8Array) || downloaded.bytes.length > remaining)
+          throw new FeishuError("LIMIT");
+        remaining -= downloaded.bytes.length;
+        event.attachments.push({
+          name: resource.name,
+          mime: downloaded.mime,
+          bytes: downloaded.bytes,
+          sizeBytes: downloaded.bytes.length
+        });
+      } catch (error) {
+        if (epoch !== this.epoch) return;
+        failed.push(JSON.stringify(resource.name) + "\uFF1A" + mediaFailure(error));
+      }
+    }
+    if (media.length > MAX_MEDIA_COUNT) failed.push("\u9644\u4EF6\u8D85\u8FC7 50 \u4E2A");
+    if (failed.length)
+      event.text += "\n[\u98DE\u4E66\u9644\u4EF6\u672A\u80FD\u540C\u6B65\uFF1A" + failed.join("\uFF1B") + "\u3002\u8BF7\u68C0\u67E5\u5E94\u7528\u6743\u9650\u3001\u7F51\u7EDC\u6216\u6587\u4EF6\u5927\u5C0F\u540E\u91CD\u53D1\u3002]";
+    if (epoch !== this.epoch || !this.options) return;
+    this.confirm(event.chat.id, event.chat.type);
+    this.options.onEvent(event);
+  }
+  confirm(chatId, type) {
+    if (this.chats.size >= 1024 && !this.chats.has(chatId)) this.chats.delete(this.chats.keys().next().value);
+    this.chats.set(chatId, type);
+  }
+  async deliverCardAction(raw, epoch) {
+    if (epoch !== this.epoch || !this.options || !this.connected) return;
+    let click;
+    try {
+      click = normalizeCardAction(raw);
+    } catch {
+      this.options.log.warn("Feishu invalid card callback");
+      return;
+    }
+    if (!click) return;
+    if (click.appId && click.appId !== this.appId) return;
+    if (this.peer && (click.chatId !== this.peer.ownerChatId || click.userId !== this.peer.ownerOpenId)) return;
+    if (click.cardChatId !== click.chatId) {
+      this.options.log.warn("Feishu card callback from a chat other than the card chat");
+      return;
+    }
+    const type = this.peer ? "dm" : this.chats.get(click.chatId) ?? click.chatType;
+    if (!type) {
+      this.options.log.warn("Feishu card callback from an unknown chat type");
+      return;
+    }
+    this.confirm(click.chatId, type);
+    this.options.onEvent({
+      kind: "cardAction",
+      eventId: click.eventId,
+      accountId: this.accountId,
+      at: click.at,
+      chat: { id: click.chatId, type },
+      sender: { userId: click.userId, raw: {} },
+      cardBizId: click.messageId,
+      value: click.value,
+      ...click.formValues ? { formValues: click.formValues } : {}
+    });
+  }
+  async listChats() {
+    return {
+      chats: this.connected && this.gateway.ready && this.peer ? [{
+        id: this.peer.ownerChatId,
+        routeId: segment(this.peer.ownerChatId),
+        chatType: "dm",
+        ...this.botName ? { name: this.botName } : {}
+      }] : []
+    };
+  }
+  toSession(event, context) {
+    if (event.kind !== "message") return null;
+    const content = event.text.trim() ? [{ type: "text", text: event.text.trim() }] : [];
+    for (const attachment of event.attachments) {
+      if (!attachment.bytes || attachment.bytes.length > MAX_MEDIA_BYTES) continue;
+      const bytes = attachment.bytes, data = Buffer.from(bytes).toString("base64");
+      const mime = bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n) ? "image/png" : bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 ? "image/jpeg" : void 0;
+      if (mime) content.push({ type: "image", data, mimeType: mime });
+      else
+        content.push({
+          type: "file",
+          data,
+          name: attachment.name,
+          mimeType: /^[\w!#$&^_.+-]+\/[\w!#$&^_.+-]+$/.test(attachment.mime) ? attachment.mime : "application/octet-stream"
+        });
+    }
+    if (!content.length) return null;
+    return {
+      sessionKey: sessionKeyFor({
+        ...context,
+        channel: this.manifest.id,
+        chat: { ...event.chat, id: segment(event.chat.id) }
+      }),
+      credential: this.credentialOf(event),
+      eventId: event.eventId,
+      messageId: event.messageId,
+      content,
+      kind: "message"
+    };
+  }
+  resolveScope(event) {
+    return { scope: event.chat.id, isDirectMessage: event.chat.type === "dm" };
+  }
+  credentialOf(event) {
+    return {
+      kind: "channel",
+      channel: this.manifest.id,
+      accountId: event.accountId,
+      userId: event.sender.userId,
+      chatId: event.chat.id,
+      chatType: event.chat.type,
+      raw: {}
+    };
+  }
+  capabilities() {
+    return { ...this.manifest.capabilities };
+  }
+  render(node, _context) {
+    if (node.kind === "assistant") return { blocks: [{ kind: "text", markdown: node.text }] };
+    if (node.kind === "artifact")
+      return { blocks: [{ kind: "text", markdown: `\u9644\u4EF6\uFF1A${node.name}\uFF08\u8BF7\u5728 AGH \u4E2D\u67E5\u770B\uFF09` }] };
+    return null;
+  }
+  renderApproval(request, decisionKey) {
+    return { blocks: [{ kind: "approval", title: "\u9700\u8981\u5BA1\u6279", ...request, ...decisionKey ? { decisionKey } : {} }] };
+  }
+  onApprovalAction(event) {
+    if (event.kind !== "cardAction" || !event.value.startsWith("approval:")) return null;
+    try {
+      const value = JSON.parse(event.value.slice(9));
+      if (!["allowed-once", "allowed-session", "rejected"].includes(String(value.v))) return null;
+      const verdict = value.v;
+      const approverCredential = this.credentialOf(event);
+      if (typeof value.d === "string" && value.d.length > 0 && value.d.length <= 512)
+        return { decisionKey: value.d, verdict, approverCredential };
+      if (typeof value.r === "number" && Number.isSafeInteger(value.r) && value.r > 0)
+        return { requestSeq: value.r, verdict, approverCredential };
+    } catch {
+    }
+    return null;
+  }
+  onSurfaceAction(event) {
+    if (event.kind !== "cardAction" || !event.value.startsWith("surface:") || !event.formValues) return null;
+    try {
+      const meta = JSON.parse(event.value.slice(8));
+      if (typeof meta.s !== "string" || !meta.s || typeof meta.u !== "string" || !meta.u || typeof meta.a !== "string" || !meta.a || typeof meta.r !== "number" || !Number.isSafeInteger(meta.r) || meta.r < 1 || !Array.isArray(meta.f) || meta.f.length > 64) return null;
+      const input = /* @__PURE__ */ Object.create(null);
+      const selection = /* @__PURE__ */ Object.create(null);
+      for (const [i, entry] of meta.f.entries()) {
+        if (!Array.isArray(entry) || entry.length !== 5 || typeof entry[0] !== "string" || !entry[0] || entry[1] !== "input" && entry[1] !== "selection" || entry[2] !== null && (typeof entry[2] !== "string" || !entry[2]) || typeof entry[3] !== "boolean" || !["text", "single", "multi"].includes(entry[4])) return null;
+        let value = event.formValues[`f${i}`];
+        if (entry[3]) {
+          const custom = event.formValues[`x${i}`];
+          if (custom !== void 0 && typeof custom !== "string") return null;
+          const additional = custom?.trim();
+          if (additional) {
+            if (entry[4] === "multi") {
+              if (value !== void 0 && !Array.isArray(value)) return null;
+              value = [.../* @__PURE__ */ new Set([...value ?? [], ...additional.split(/\r?\n/u).map((part) => part.trim()).filter(Boolean)])];
+              if (value.length > 100) return null;
+            } else value = additional;
+          }
+        }
+        if (value === void 0) continue;
+        if (entry[1] === "selection") selection[entry[0]] = Array.isArray(value) ? value : [value];
+        else if (entry[2]) {
+          const key = entry[2];
+          const existing = input[key];
+          if (existing !== void 0 && (!existing || typeof existing !== "object" || Array.isArray(existing))) return null;
+          input[key] = { ...existing ?? {}, [entry[0]]: value };
+        } else input[entry[0]] = value;
+      }
+      return { sessionId: meta.s, surfaceId: meta.u, revision: meta.r, actionId: meta.a, input, selection };
+    } catch {
+      return null;
+    }
+  }
+  onSlotAction(event) {
+    if (event.kind !== "cardAction") return null;
+    const match = /^slot:(\d+):(.+)$/.exec(event.value);
+    const requestSeq = Number(match?.[1]);
+    if (!match || !Number.isSafeInteger(requestSeq) || requestSeq < 1 || match[2].length > 128) return null;
+    return { requestSeq, actionId: match[2], credential: this.credentialOf(event) };
+  }
+  async update(reference, message) {
+    if (this.peer && reference.chatId !== this.peer.ownerChatId) throw new FeishuError("TARGET_UNCONFIRMED");
+    const type = this.chats.get(reference.chatId) ?? reference.chatType;
+    if (!this.connected || !this.gateway.ready || !type || reference.accountId && reference.accountId !== this.accountId) throw new FeishuError("TARGET_UNCONFIRMED");
+    if (!reference.messageId || reference.cardBizId && reference.cardBizId !== reference.messageId)
+      throw new FeishuError("EDIT_UNSUPPORTED");
+    const block = message.blocks.length === 1 ? message.blocks[0] : void 0;
+    if (!reference.cardBizId) {
+      if (block?.kind !== "text" || [...block.markdown].length > 8e3) throw new FeishuError("EDIT_UNSUPPORTED");
+      const epoch2 = this.epoch;
+      await this.gateway.updateText(reference.messageId, neutralizeMarkdown(block.markdown));
+      if (epoch2 !== this.epoch) throw new FeishuError("CANCELLED");
+      return;
+    }
+    const card = block?.kind === "card" ? cardPayload(block, type, reference.chatId) : block?.kind === "surface" ? surfacePayload(block, type, reference.chatId) : block?.kind === "approval" ? approvalPayload(block, type, reference.chatId) : block?.kind === "text" ? cardPayload({ kind: "card", title: "", body: block.markdown }, type, reference.chatId) : null;
+    if (!card) throw new FeishuError("EDIT_UNSUPPORTED");
+    if (new TextEncoder().encode(JSON.stringify(card)).length > this.manifest.limits.cardBytes) throw new FeishuError("TOO_LARGE");
+    const epoch = this.epoch;
+    await this.gateway.updateCard(reference.messageId, card);
+    if (epoch !== this.epoch) throw new FeishuError("CANCELLED");
+  }
+  async send(target, message) {
+    if (this.peer && target.chatId !== this.peer.ownerChatId) throw new FeishuError("TARGET_UNCONFIRMED");
+    const type = this.chats.get(target.chatId) ?? (target.accountId === this.accountId ? target.chatType : void 0);
+    if (!this.connected || !this.gateway.ready || !type || target.accountId && target.accountId !== this.accountId)
+      throw new FeishuError("TARGET_UNCONFIRMED");
+    if (message.blocks.length !== 1 && message.blocks.some((b) => b.kind === "surface" || b.kind === "approval"))
+      throw new FeishuError("EDIT_UNSUPPORTED");
+    const epoch = this.epoch;
+    let sequence = 0, last = "", cardId = "";
+    const key = target.deliveryKey ?? randomUUID();
+    const uuidOf = (part) => createHash3("sha256").update(JSON.stringify([key, sequence++, part])).digest("hex").slice(0, 48);
+    const settled = () => {
+      if (epoch !== this.epoch) throw new FeishuError("CANCELLED");
+    };
+    let run = [];
+    const flush = async () => {
+      const chars = [...neutralizeMarkdown(run.filter(Boolean).join("\n\n"))];
+      run = [];
+      for (let index = 0; index < chars.length; index += 8e3) {
+        settled();
+        const part = chars.slice(index, index + 8e3).join("");
+        last = await this.gateway.send(target.chatId, part, uuidOf(part));
+        settled();
+      }
+    };
+    for (const block of message.blocks) {
+      if (block.kind !== "card" && block.kind !== "surface" && block.kind !== "approval") {
+        run.push(blockText(block));
+        continue;
+      }
+      await flush();
+      const card = block.kind === "card" ? cardPayload(block, type, target.chatId) : block.kind === "surface" ? surfacePayload(block, type, target.chatId) : approvalPayload(block, type, target.chatId);
+      if (!card) continue;
+      if (new TextEncoder().encode(JSON.stringify(card)).length > this.manifest.limits.cardBytes)
+        throw new FeishuError("TOO_LARGE");
+      settled();
+      last = cardId = await this.gateway.sendCard(target.chatId, card, uuidOf(JSON.stringify(card)));
+      settled();
+    }
+    await flush();
+    if (!last) throw new FeishuError("EMPTY_MESSAGE");
+    return { chatId: target.chatId, messageId: cardId || last, accountId: this.accountId, ...type === "dm" || type === "group" ? { chatType: type } : {}, ...cardId ? { cardBizId: cardId } : {} };
+  }
+};
+function blockText(block) {
+  switch (block.kind) {
+    case "text":
+      return block.markdown;
+    case "link":
+      return block.title + " " + block.url;
+    case "file":
+      return block.name + "\uFF08\u8BF7\u5728 AGH \u4E2D\u67E5\u770B\uFF09";
+    case "table":
+      return [block.title ? `\u3010${block.title}\u3011` : "", block.columns.join(" | "), ...block.rows.map((row) => row.join(" | "))].filter(Boolean).join("\n");
+  }
+}
+function approvalKey(block) {
+  if (block.decisionKey) {
+    try {
+      const id = block.decisionKey.split("/").map(decodeURIComponent)[1];
+      return id?.slice(0, 6);
+    } catch {
+      return void 0;
+    }
+  }
+  return block.requestSeq === void 0 ? void 0 : `#${block.requestSeq}`;
+}
+var BUTTON_TYPE = { primary: "primary", danger: "danger" };
+function cardPayload(block, chatType, chatId) {
+  const markdown = [block.body, ...(block.fields ?? []).map(([name, value]) => `**${name}**: ${value}`)].filter(Boolean).join("\n");
+  const elements = markdown ? [{ tag: "markdown", content: neutralizeMarkdown(markdown) }] : [];
+  for (const action of block.actions ?? [])
+    elements.push({
+      tag: "button",
+      text: { tag: "plain_text", content: action.label },
+      type: (action.style && BUTTON_TYPE[action.style]) ?? "default",
+      behaviors: [
+        {
+          type: "callback",
+          value: {
+            id: block.requestSeq === void 0 ? action.id : `slot:${block.requestSeq}:${action.id}`,
+            t: chatType,
+            c: chatId
+          }
+        }
+      ]
+    });
+  if (!block.title && !elements.length) return null;
+  return {
+    schema: "2.0",
+    config: { update_multi: true },
+    ...block.title ? { header: { title: { tag: "plain_text", content: block.title } } } : {},
+    body: { elements }
+  };
+}
+function approvalPayload(block, chatType, chatId) {
+  const choices = {
+    allow_once: { label: "\u672C\u6B21\u5141\u8BB8", verdict: "allowed-once", style: "primary" },
+    allow_always: { label: "\u672C\u4F1A\u8BDD\u5141\u8BB8", verdict: "allowed-session", style: "primary" },
+    reject_once: { label: "\u672C\u6B21\u62D2\u7EDD", verdict: "rejected", style: "danger" }
+  };
+  const actions = [];
+  for (const option of block.options) {
+    if (!(option in choices)) continue;
+    const choice = choices[option];
+    if (!block.decisionKey && !block.requestSeq) continue;
+    const id = "approval:" + JSON.stringify({ ...block.decisionKey ? { d: block.decisionKey } : { r: block.requestSeq }, v: choice.verdict });
+    if (id.length <= 512) actions.push({ id, label: choice.label, style: choice.style });
+  }
+  const key = approvalKey(block);
+  return cardPayload({
+    kind: "card",
+    title: block.title,
+    body: [
+      block.summary,
+      `\u98CE\u9669\uFF1A${block.risk}`,
+      block.expiresAt ? `\u622A\u6B62\uFF1A${block.expiresAt}` : "",
+      key ? `\u4E5F\u53EF\u56DE\u590D\u300C\u540C\u610F ${key}\u300D\u6216\u300C\u62D2\u7EDD ${key}\u300D` : ""
+    ].filter(Boolean).join("\n"),
+    actions
+  }, chatType, chatId);
+}
+function surfacePayload(block, chatType, chatId) {
+  const elements = [];
+  if (block.body) elements.push({ tag: "markdown", content: neutralizeMarkdown(block.body) });
+  if (block.form.state === "closed") {
+    elements.push({ tag: "markdown", content: neutralizeMarkdown(block.form.summary) });
+  } else {
+    const metadata = "surface:" + JSON.stringify({
+      s: block.sessionId,
+      u: block.surfaceId,
+      r: block.revision,
+      a: block.form.actionId,
+      f: block.form.fields.map((field) => [field.name, field.binding, field.inputKey ?? null, field.kind !== "text" && field.allowFreeText === true, field.kind])
+    });
+    if (metadata.length <= 512 && block.form.fields.length <= 64) {
+      const fields = [];
+      for (const [i, field] of block.form.fields.entries()) {
+        const custom = field.kind !== "text" && field.allowFreeText === true;
+        const common = { name: `f${i}`, required: field.required && !custom };
+        if (field.kind === "text") fields.push({
+          tag: "input",
+          ...common,
+          label: { tag: "plain_text", content: field.label },
+          ...field.multiline ? { input_type: "multiline_text" } : {},
+          max_length: Math.min(Number.isInteger(field.maxLength) && field.maxLength > 0 ? field.maxLength : 1e3, 1e3)
+        });
+        else {
+          if (field.options.length) fields.push({
+            tag: field.kind === "single" ? "select_static" : "multi_select_static",
+            ...common,
+            placeholder: { tag: "plain_text", content: field.label },
+            options: field.options.map((option) => ({ text: { tag: "plain_text", content: option.label }, value: option.value }))
+          });
+          if (custom) fields.push({
+            tag: "input",
+            name: `x${i}`,
+            max_length: 1e3,
+            required: field.required && !field.options.length,
+            label: { tag: "plain_text", content: field.options.length ? "\u5176\u4ED6\uFF08\u53EF\u586B\u5199\uFF09" : field.label },
+            ...field.kind === "multi" ? { input_type: "multiline_text", placeholder: { tag: "plain_text", content: "\u6BCF\u884C\u586B\u5199\u4E00\u9879" } } : {}
+          });
+        }
+      }
+      for (const field of block.form.fields) if (field.kind !== "text") {
+        for (const option of field.options) if (option.description)
+          elements.push({ tag: "markdown", content: neutralizeMarkdown(`${option.label}\uFF1A${option.description}`) });
+      }
+      if (block.form.fields.some((field) => field.kind === "text" ? !Number.isInteger(field.maxLength) || field.maxLength > 1e3 || field.maxLength < 1 : field.allowFreeText === true)) {
+        elements.push({ tag: "markdown", content: neutralizeMarkdown(`\u98DE\u4E66\u8F93\u5165\u6846\u6700\u591A\u586B\u5199 1000 \u4E2A\u5B57\u7B26\uFF1B\u8F83\u957F\u7684\u56DE\u7B54\u8BF7\u5728 AGH \u4E2D\u586B\u5199\uFF1A${block.fallbackUrl}`) });
+      }
+      fields.push({
+        tag: "button",
+        name: "submit",
+        form_action_type: "submit",
+        type: "primary",
+        text: { tag: "plain_text", content: block.form.submitLabel },
+        behaviors: [{ type: "callback", value: { id: metadata, t: chatType, c: chatId } }]
+      });
+      elements.push({ tag: "form", name: "question", elements: fields });
+    } else {
+      elements.push({ tag: "markdown", content: neutralizeMarkdown(`\u8BF7\u5728 AGH \u4E2D\u586B\u5199\uFF1A${block.fallbackUrl}`) });
+    }
+  }
+  return {
+    schema: "2.0",
+    config: { update_multi: true },
+    header: { title: { tag: "plain_text", content: block.title } },
+    body: { elements }
+  };
+}
+
 // src/index.ts
 var feishuProvider = {
   id: "feishu",
-  version: "0.1.3",
+  version: "0.1.4",
   manifest: channel_default,
+  async startAuth({ mode, signal }) {
+    if (mode !== "qr") throw new Error("Feishu pairing requires a QR code");
+    return beginFeishuPairing(signal);
+  },
+  credentialAccountKey(credentials) {
+    return credentials.appId;
+  },
   configSchema: {
     type: "object",
     additionalProperties: false,
@@ -28634,7 +29141,7 @@ var feishuProvider = {
 var main = {
   inject: ["profileRuntime", "services", "providers"],
   apply(ctx, config = {}) {
-    if (!ctx.profileRuntime.registerChannel) throw new Error("Feishu requires AGH channel bridge API 5.15.0");
+    if (!ctx.profileRuntime.registerChannel) throw new Error("Feishu requires AGH channel bridge API 5.26.0");
     ctx.profileRuntime.registerChannel(feishuProvider, { instances: config.instances ?? [] });
   }
 };

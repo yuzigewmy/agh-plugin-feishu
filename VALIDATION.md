@@ -1,5 +1,12 @@
 # Validation and acceptance
 
+## 0.1.4 QR onboarding
+
+Synthetic tests exercise first QR delivery, region selection, private proof, matching the scanner when supplied, timeout and cancellation, verified-target discovery, owner-only messages and card actions, and suppression of later pairing commands on an already-running bot. The build and test suite use Node.js 24.20.0.
+
+Feishu and Lark tenant approval, app publishing, and device registration require a live tenant check. The 0.1.4 automated tests use simulated registration and long-connection responses.
+
+
 This file distinguishes deterministic verification from live platform evidence. No real Feishu/Lark credential is embedded or required for unit tests.
 
 ## Deterministic checks

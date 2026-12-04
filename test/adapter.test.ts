@@ -4,24 +4,28 @@ import { FeishuAdapter } from '../src/adapter.js'
 import { neutralizeMarkdown } from '../src/markdown.js'
 import { feishuProvider, main } from '../src/index.js'
 import { FeishuError } from '../src/errors.js'
+import { segment } from '../src/events.js'
+import { scopedAccountId } from '../src/pairing.js'
 import { FakeGateway, cardClick, payload, png } from './helpers.js'
 import type { CardActionEvent, MessageEvent } from '@agnes/plugin-runtime/channel-contract'
-async function connected() {
+async function connected(scope: Record<string, string> = {}) {
   const gateway = new FakeGateway()
   const adapter = new FeishuAdapter(feishuProvider.manifest, gateway)
   const events: MessageEvent[] = [],
     clicks: CardActionEvent[] = []
   const stop = new AbortController()
+  const states = vi.fn()
   await adapter.connect({
-    credentials: { appId: 'cli_synthetic', appSecret: 'synthetic' },
+    credentials: { appId: 'cli_synthetic', appSecret: 'synthetic', ...scope },
     signal: stop.signal,
+    onStateChange: states,
     onEvent: (e) => {
       if (e.kind === 'message') events.push(e)
       if (e.kind === 'cardAction') clicks.push(e)
     },
     log: { info() {}, warn() {}, error() {} },
   })
-  return { gateway, adapter, events, clicks, stop }
+  return { gateway, adapter, events, clicks, stop, states }
 }
 describe('managed Feishu provider and adapter', () => {
   it('registers the platform with empty instances and validates the public contract', () => {
@@ -29,7 +33,7 @@ describe('managed Feishu provider and adapter', () => {
     const registerChannel = vi.fn()
     main.apply({ profileRuntime: { registerChannel } } as never)
     expect(registerChannel).toHaveBeenCalledWith(feishuProvider, { instances: [] })
-    expect(() => main.apply({ profileRuntime: {} } as never)).toThrow('5.15.0')
+    expect(() => main.apply({ profileRuntime: {} } as never)).toThrow('5.26.0')
   })
   it.each([null, [], { appSecret: 'secret' }, { domain: 'https://attacker.invalid' }])(
     'refuses unsupported or sensitive instance config',
@@ -37,6 +41,93 @@ describe('managed Feishu provider and adapter', () => {
       expect(() => feishuProvider.create({ config: config as never })).toThrow()
     },
   )
+  it('discovers the verified DM and isolates messages and cards', async () => {
+    const peer = { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: 'feishu' } as const
+    const accountId = scopedAccountId('cli_synthetic', peer)
+    const f = await connected(peer)
+    try {
+      expect(f.states).toHaveBeenCalledWith({ status: 'connected', accountId })
+      expect(await f.adapter.listChats()).toEqual({
+        chats: [{ id: 'oc_chat', routeId: segment('oc_chat'), chatType: 'dm' }],
+      })
+      const valid = payload()
+      await f.gateway.emit(payload('text', { text: 'group' }, true))
+      await f.gateway.emit({ ...valid, sender: { ...valid.sender, sender_id: { open_id: 'ou_other' } } })
+      await f.gateway.emit({ ...valid, message: { ...valid.message, chat_id: 'oc_other' } })
+      expect(f.events).toEqual([])
+      await f.gateway.emit(valid)
+      expect(f.events).toMatchObject([{ accountId, text: 'hello' }])
+
+      const action = cardClick({ id: 'pick:1', t: 'dm', c: 'oc_chat' })
+      await f.gateway.emitCard({ ...action, operator: { open_id: 'ou_other' } })
+      expect(f.clicks).toEqual([])
+      await f.gateway.emitCard(action)
+      expect(f.clicks).toMatchObject([{ accountId }])
+
+      const message = { blocks: [{ kind: 'text' as const, markdown: 'hello' }] }
+      await expect(
+        f.adapter.send({ chatId: 'oc_other', chatType: 'dm', accountId: 'cli_synthetic' }, message),
+      ).rejects.toThrow('TARGET_UNCONFIRMED')
+      const ref = await f.adapter.send({ chatId: 'oc_chat', accountId }, message)
+      expect(ref).toMatchObject({ chatId: 'oc_chat', accountId })
+      const otherAccount = scopedAccountId('cli_synthetic', { ...peer, ownerOpenId: 'ou_other' })
+      await expect(f.adapter.send({ chatId: ref.chatId, accountId: otherAccount }, message)).rejects.toThrow(
+        'TARGET_UNCONFIRMED',
+      )
+      await expect(f.adapter.update({ ...ref, accountId: otherAccount }, message)).rejects.toThrow(
+        'TARGET_UNCONFIRMED',
+      )
+      await expect(f.adapter.update(ref, message)).resolves.toBeUndefined()
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+  it.each([
+    ['a manually configured running bot', {}],
+    ['an already bound running bot', {
+      ownerOpenId: 'ou_user',
+      ownerChatId: 'oc_chat',
+      region: 'feishu',
+    }],
+  ] as const)('consumes a later pairing command on %s without forwarding it', async (_name, scope) => {
+    const f = await connected(scope)
+    try {
+      const futureCommand = 'AGH LINK 0123456789abcdef0123456789abcdef'
+      const ordinaryMessage = `Quoted in context: ${futureCommand}`
+      await f.gateway.emit(payload('text', { text: futureCommand }))
+      await f.gateway.emit(payload('text', { text: ordinaryMessage }))
+      expect(f.events.map((event) => event.text)).toEqual([ordinaryMessage])
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+  it('keeps scoped account identity across credential rotations and distinguishes every peer coordinate', async () => {
+    const peer = { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: 'lark' } as const
+    const appId = 'cli_synthetic'
+    const accountId = scopedAccountId(appId, peer)
+    for (const other of [{ ownerOpenId: 'ou_other' }, { ownerChatId: 'oc_other' }, { region: 'feishu' as const }])
+      expect(scopedAccountId(appId, { ...peer, ...other })).not.toBe(accountId)
+
+    const gateway = new FakeGateway()
+    const adapter = new FeishuAdapter(feishuProvider.manifest, gateway)
+    const signal = new AbortController().signal
+    const onStateChange = vi.fn()
+    try {
+      for (const appSecret of ['old', 'new']) {
+        const credentials = { ...peer, appId, appSecret }
+        expect(feishuProvider.credentialAccountKey?.(credentials)).toBe(appId)
+        await adapter.connect({
+          credentials, signal, onStateChange, onEvent() {}, log: { info() {}, warn() {}, error() {} },
+        })
+      }
+      expect(onStateChange.mock.calls).toEqual([
+        [{ status: 'connected', accountId }],
+        [{ status: 'connected', accountId }],
+      ])
+    } finally {
+      await adapter.disconnect()
+    }
+  })
   it('stores actual images, video and documents and preserves partial failure notices without secrets', async () => {
     const f = await connected()
     try {

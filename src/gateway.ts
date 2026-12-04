@@ -1,6 +1,8 @@
 import { FeishuError } from './errors.js'
 import type { Credentials, Domain, Gateway, Media } from './contracts.js'
 import { sdkSocket, type Socket, type SocketFactory } from './sdk-socket.js'
+// Feishu documents 10015 as a wrong App Secret. Classify it only at the tenant token endpoint.
+const WRONG_APP_SECRET = 10015
 const origins = { feishu: 'https://open.feishu.cn', lark: 'https://open.larksuite.com' } as const
 export class RealGateway implements Gateway {
   ready = false
@@ -12,6 +14,7 @@ export class RealGateway implements Gateway {
   private token: { value: string; expires: number } | undefined
   private tokenRequest: Promise<string> | undefined
   private removeAbort: (() => void) | undefined
+  private onInvalidAppSecret?: () => void
   private rejectStart: ((error: Error) => void) | undefined
   constructor(private options: { fetchImpl?: typeof fetch; socketFactory?: SocketFactory } = {}) {}
   async start(
@@ -20,12 +23,14 @@ export class RealGateway implements Gateway {
     onMessage: (raw: unknown) => Promise<void>,
     signal: AbortSignal,
     onCardAction: (raw: unknown) => Promise<void>,
+    onInvalidAppSecret?: () => void,
   ) {
     await this.stop()
     signal.throwIfAborted()
     this.abort = new AbortController()
     this.domain = domain
     this.credentials = { ...credentials }
+    this.onInvalidAppSecret = onInvalidAppSecret
     const version = this.version
     const cancel = () => {
       void this.stop()
@@ -34,7 +39,7 @@ export class RealGateway implements Gateway {
     this.removeAbort = () => signal.removeEventListener('abort', cancel)
     try {
       const bot = await this.json('/open-apis/bot/v3/info', 'GET')
-      const botInfo = bot.bot as { open_id?: unknown } | undefined
+      const botInfo = bot.bot as { open_id?: unknown; app_name?: unknown } | undefined
       if (typeof botInfo?.open_id !== 'string' || !botInfo.open_id.length) throw new FeishuError('BOT_ID')
       if (version !== this.version) throw new FeishuError('CANCELLED')
       await new Promise<void>((resolve, reject) => {
@@ -89,7 +94,10 @@ export class RealGateway implements Gateway {
         }
       })
       if (version !== this.version || signal.aborted) throw new FeishuError('CANCELLED')
-      return { botId: botInfo.open_id }
+      const botName = typeof botInfo.app_name === 'string'
+        ? botInfo.app_name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
+        : ''
+      return { botId: botInfo.open_id, ...(botName ? { botName } : {}) }
     } catch (error) {
       if (version === this.version) await this.stop()
       throw error instanceof FeishuError ? error : new FeishuError('CONNECT')
@@ -106,6 +114,7 @@ export class RealGateway implements Gateway {
     const socket = this.socket
     this.socket = undefined
     this.credentials = undefined
+    this.onInvalidAppSecret = undefined
     this.token = undefined
     this.tokenRequest = undefined
     socket?.close()
@@ -210,6 +219,15 @@ export class RealGateway implements Gateway {
         throw new FeishuError('RESPONSE')
       this.token = { value: data.tenant_access_token, expires: Date.now() + data.expire * 1000 }
       return this.token.value
+    }).catch((error: unknown) => {
+      if (
+        version === this.version &&
+        error instanceof FeishuError &&
+        error.reason === 'API' &&
+        error.status === WRONG_APP_SECRET
+      )
+        this.onInvalidAppSecret?.()
+      throw error
     })
     this.tokenRequest = pending
     try {

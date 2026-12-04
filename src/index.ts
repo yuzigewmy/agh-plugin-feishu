@@ -3,10 +3,18 @@ import type { ChannelProvider, ChannelConfiguration } from '@agnes/plugin-runtim
 import manifestJson from './channel.json' with { type: 'json' }
 import { FeishuAdapter } from './adapter.js'
 import { RealGateway } from './gateway.js'
+import { beginFeishuPairing } from './pairing.js'
 export const feishuProvider: ChannelProvider = {
   id: 'feishu',
-  version: '0.1.3',
+  version: '0.1.4',
   manifest: manifestJson as ChannelProvider['manifest'],
+  async startAuth({ mode, signal }) {
+    if (mode !== 'qr') throw new Error('Feishu pairing requires a QR code')
+    return beginFeishuPairing(signal)
+  },
+  credentialAccountKey(credentials) {
+    return credentials.appId
+  },
   configSchema: {
     type: 'object',
     additionalProperties: false,
@@ -29,7 +37,7 @@ export const feishuProvider: ChannelProvider = {
 export const main = {
   inject: ['profileRuntime', 'services', 'providers'],
   apply(ctx: Pick<PluginContextFacets, 'profileRuntime'>, config: Partial<ChannelConfiguration> = {}) {
-    if (!ctx.profileRuntime.registerChannel) throw new Error('Feishu requires AGH channel bridge API 5.15.0')
+    if (!ctx.profileRuntime.registerChannel) throw new Error('Feishu requires AGH channel bridge API 5.26.0')
     ctx.profileRuntime.registerChannel(feishuProvider, { instances: config.instances ?? [] })
   },
 }

@@ -1,7 +1,21 @@
 {
   "id": "feishu",
   "displayName": "飞书",
-  "version": "0.1.3",
+  "version": "0.1.4",
+  "auth": {
+    "modes": [
+      "qr"
+    ],
+    "default": "qr",
+    "sessionBinding": true,
+    "credentialKeys": [
+      "appId",
+      "appSecret",
+      "ownerOpenId",
+      "ownerChatId",
+      "region"
+    ]
+  },
   "connection": {
     "modes": [
       "websocket"
@@ -22,7 +36,11 @@
       "appId",
       "appSecret"
     ],
-    "optional": [],
+    "optional": [
+      "ownerOpenId",
+      "ownerChatId",
+      "region"
+    ],
     "exposes": []
   },
   "limits": {

@@ -2,14 +2,19 @@
 
 Independent Apache-2.0 Feishu platform adapter authored against AGH Extension API 5.7.0, 2026-11-06. It consumes the public @agnes/plugin-runtime/channel-contract and @agnes/protocol exports. No generic channel runner, daemon discovery, credentials-file reader or private Host implementation is copied or shipped.
 
+This fork is maintained at https://github.com/yuzigewmy/agh-plugin-feishu. The original plugin and its Apache-2.0 attribution remain at https://github.com/lzc970718/agh-plugin-feishu.
+
 Official transport dependency: @larksuiteoapi/node-sdk 1.76.0, pinned in package-lock.json. Runtime NOTICE is generated from esbuild's actual dependency graph and preserves package license texts. Build-only tools and SDK development links are excluded from the tarball.
 
 Primary references used for implementation:
-- Official Node SDK source and documentation: https://github.com/larksuite/node-sdk
+- Official Node SDK source and device-flow registration: https://github.com/larksuite/node-sdk#app-registration
+- One-click application creation overview: https://open.larksuite.com/document/mcp_open_tools
+- Bot conversation AppLink: https://open.feishu.cn/document/uAjLw4CM/ukzMukzMukzM/feishu-cards/quick-start
 - Event handling and WSClient: https://open.feishu.cn/document/server-side-sdk/nodejs-sdk/handling-events
 - Incoming message event: https://open.feishu.cn/document/server-docs/im-v1/message/events/receive
 - Message sending: https://open.feishu.cn/document/server-docs/im-v1/message/create
 - Message-resource download: https://open.feishu.cn/document/server-docs/im-v1/message-resource/get
+- App Secret error 10015: https://open.feishu.cn/document/server-docs/api-call-guide/generic-error-code
 - Bot metadata: https://open.feishu.cn/document/client-docs/bot-v3/obtain-bot-info
 - WSClient cancellation and handshake cleanup fixes: https://github.com/larksuite/node-sdk/issues/197
 

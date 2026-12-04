@@ -9,7 +9,8 @@ export interface Gateway {
     onMessage: (raw: unknown) => Promise<void>,
     signal: AbortSignal,
     onCardAction: (raw: unknown) => Promise<void>,
-  ): Promise<{ botId: string }>
+    onInvalidAppSecret?: () => void,
+  ): Promise<{ botId: string; botName?: string }>
   stop(): Promise<void>
   download(messageId: string, media: Media, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string }>
   send(chatId: string, markdown: string, uuid: string): Promise<string>

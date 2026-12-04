@@ -23,17 +23,21 @@ import type { Domain, Gateway } from './contracts.js'
 import { MAX_MEDIA_BYTES, MAX_MEDIA_COUNT, normalize, normalizeCardAction, segment } from './events.js'
 import { FeishuError, mediaFailure } from './errors.js'
 import { neutralizeMarkdown } from './markdown.js'
+import { isFeishuPairingText, scopedAccountId, scopedPeer } from './pairing.js'
 type ChatKind = ChannelEvent['chat']['type']
 export class FeishuAdapter implements ChannelAdapter {
   private epoch = 0
   private connected = false
   private appId = ''
+  private accountId = ''
   private botId = ''
+  private botName?: string
+  private peer: ReturnType<typeof scopedPeer>
   private options: ConnectOptions | undefined
   private abort = new AbortController()
   private tail: Promise<void> = Promise.resolve()
   private queued = 0
-  private connecting: Promise<{ botId: string }> | undefined
+  private connecting: ReturnType<Gateway['start']> | undefined
   private chats = new Map<string, ChatKind>()
   constructor(
     readonly manifest: ChannelManifest,
@@ -53,7 +57,10 @@ export class FeishuAdapter implements ChannelAdapter {
       appSecret.length > 4096
     )
       throw new FeishuError('CREDENTIALS')
+    const peer = scopedPeer(options.credentials)
+    this.peer = peer
     this.appId = appId
+    this.accountId = peer ? scopedAccountId(appId, peer) : appId
     this.options = options
     this.abort = new AbortController()
     const epoch = this.epoch
@@ -65,15 +72,28 @@ export class FeishuAdapter implements ChannelAdapter {
     try {
       this.connecting = this.gateway.start(
         { appId, appSecret },
-        this.domain,
+        peer?.region ?? this.domain,
         (raw) => this.receive(raw, epoch, (value) => this.deliver(value, epoch)),
         this.abort.signal,
         (raw) => this.receive(raw, epoch, (value) => this.deliverCardAction(value, epoch)),
+        peer
+          ? () => {
+              if (epoch === this.epoch)
+                options.onStateChange?.({ status: 'auth-expired', code: 'invalid-app-secret' })
+            }
+          : undefined,
       )
       const info = await this.connecting
       if (epoch !== this.epoch || options.signal.aborted) throw new FeishuError('CANCELLED')
       this.botId = info.botId
+      this.botName = info.botName
       this.connected = true
+      if (peer) this.confirm(peer.ownerChatId, 'dm')
+      options.onStateChange?.({
+        status: 'connected',
+        accountId: this.accountId,
+        ...(info.botName ? { displayName: info.botName } : {}),
+      })
     } catch (error) {
       if (epoch === this.epoch) await this.disconnect()
       throw error
@@ -88,7 +108,10 @@ export class FeishuAdapter implements ChannelAdapter {
     this.removeAbort = undefined
     this.options = undefined
     this.appId = ''
+    this.accountId = ''
     this.botId = ''
+    this.botName = undefined
+    this.peer = undefined
     this.chats.clear()
     await this.gateway.stop()
     await this.tail
@@ -121,13 +144,21 @@ export class FeishuAdapter implements ChannelAdapter {
     if (epoch !== this.epoch || !this.options || !this.connected) return
     let incoming: ReturnType<typeof normalize>
     try {
-      incoming = normalize(raw, this.appId, this.botId)
+      incoming = normalize(raw, this.accountId, this.botId)
     } catch {
       this.options.log.warn('Feishu invalid inbound event')
       return
     }
     if (!incoming) return
     const { event, media } = incoming
+    if (isFeishuPairingText(event.text)) return
+    if (
+      this.peer &&
+      (event.chat.type !== 'dm' ||
+        event.chat.id !== this.peer.ownerChatId ||
+        event.sender.userId !== this.peer.ownerOpenId)
+    )
+      return
     const failed: string[] = []
     let remaining = MAX_MEDIA_BYTES
     for (const resource of media.slice(0, MAX_MEDIA_COUNT)) {
@@ -171,12 +202,13 @@ export class FeishuAdapter implements ChannelAdapter {
     }
     if (!click) return
     if (click.appId && click.appId !== this.appId) return
+    if (this.peer && (click.chatId !== this.peer.ownerChatId || click.userId !== this.peer.ownerOpenId)) return
     // A click answers only in the chat its card was sent to: a forwarded card must not act for another chat.
     if (click.cardChatId !== click.chatId) {
       this.options.log.warn('Feishu card callback from a chat other than the card chat')
       return
     }
-    const type = this.chats.get(click.chatId) ?? click.chatType
+    const type = this.peer ? 'dm' : this.chats.get(click.chatId) ?? click.chatType
     if (!type) {
       this.options.log.warn('Feishu card callback from an unknown chat type')
       return
@@ -185,7 +217,7 @@ export class FeishuAdapter implements ChannelAdapter {
     this.options.onEvent({
       kind: 'cardAction',
       eventId: click.eventId,
-      accountId: this.appId,
+      accountId: this.accountId,
       at: click.at,
       chat: { id: click.chatId, type },
       sender: { userId: click.userId, raw: {} },
@@ -193,6 +225,18 @@ export class FeishuAdapter implements ChannelAdapter {
       value: click.value,
       ...(click.formValues ? { formValues: click.formValues } : {}),
     })
+  }
+  async listChats() {
+    return {
+      chats: this.connected && this.gateway.ready && this.peer
+        ? [{
+            id: this.peer.ownerChatId,
+            routeId: segment(this.peer.ownerChatId),
+            chatType: 'dm' as const,
+            ...(this.botName ? { name: this.botName } : {}),
+          }]
+        : [],
+    }
   }
   toSession(event: ChannelEvent, context: { tenant: string; agent: string }): InboundIntent | null {
     if (event.kind !== 'message') return null
@@ -318,8 +362,9 @@ export class FeishuAdapter implements ChannelAdapter {
     return { requestSeq, actionId: match[2]!, credential: this.credentialOf(event) }
   }
   async update(reference: MessageRef, message: ChannelMessage): Promise<void> {
+    if (this.peer && reference.chatId !== this.peer.ownerChatId) throw new FeishuError('TARGET_UNCONFIRMED')
     const type = this.chats.get(reference.chatId) ?? reference.chatType
-    if (!this.connected || !this.gateway.ready || !type || (reference.accountId && reference.accountId !== this.appId)) throw new FeishuError('TARGET_UNCONFIRMED')
+    if (!this.connected || !this.gateway.ready || !type || (reference.accountId && reference.accountId !== this.accountId)) throw new FeishuError('TARGET_UNCONFIRMED')
     if (!reference.messageId || (reference.cardBizId && reference.cardBizId !== reference.messageId))
       throw new FeishuError('EDIT_UNSUPPORTED')
     const block = message.blocks.length === 1 ? message.blocks[0] : undefined
@@ -342,9 +387,10 @@ export class FeishuAdapter implements ChannelAdapter {
     if (epoch !== this.epoch) throw new FeishuError('CANCELLED')
   }
   async send(target: ChatTarget, message: ChannelMessage): Promise<MessageRef> {
+    if (this.peer && target.chatId !== this.peer.ownerChatId) throw new FeishuError('TARGET_UNCONFIRMED')
     const type = this.chats.get(target.chatId) ??
-      (target.accountId === this.appId ? target.chatType : undefined)
-    if (!this.connected || !this.gateway.ready || !type || (target.accountId && target.accountId !== this.appId))
+      (target.accountId === this.accountId ? target.chatType : undefined)
+    if (!this.connected || !this.gateway.ready || !type || (target.accountId && target.accountId !== this.accountId))
       throw new FeishuError('TARGET_UNCONFIRMED')
     if (message.blocks.length !== 1 && message.blocks.some((b) => b.kind === 'surface' || b.kind === 'approval'))
       throw new FeishuError('EDIT_UNSUPPORTED')
@@ -390,7 +436,7 @@ export class FeishuAdapter implements ChannelAdapter {
     }
     await flush()
     if (!last) throw new FeishuError('EMPTY_MESSAGE')
-    return { chatId: target.chatId, messageId: cardId || last, accountId: this.appId, ...(type === 'dm' || type === 'group' ? { chatType: type } : {}), ...(cardId ? { cardBizId: cardId } : {}) }
+    return { chatId: target.chatId, messageId: cardId || last, accountId: this.accountId, ...(type === 'dm' || type === 'group' ? { chatType: type } : {}), ...(cardId ? { cardBizId: cardId } : {}) }
   }
 }
 function blockText(block: Exclude<Block, CardBlock | ChannelSurfaceBlock | Extract<Block, { kind: 'approval' }>>): string {
