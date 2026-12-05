@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12
+
+- Update the bundled WebSocket dependency to `ws` 8.23.0 to address CVE-2026-140009.
+
 ## 0.1.11
 
 - Start a fresh private-message wait after Feishu or Lark publishes the bot, with the deadline owned by a compatible Harness.

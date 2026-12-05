@@ -1,7 +1,7 @@
 AGH Feishu channel plugin. Apache-2.0.
 Platform-only implementation using the public AGH channel contract.
 
---- @agnes/channel-feishu@0.1.11 (Apache-2.0) ---
+--- @agnes/channel-feishu@0.1.12 (Apache-2.0) ---
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1053,7 +1053,7 @@ maintained libraries used by this software which have their own
 licenses; we recommend you read them, as their terms may differ from the
 terms above.
 
---- ws@8.22.1 (MIT) ---
+--- ws@8.23.0 (MIT) ---
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
 Copyright (c) 2013 Arnout Kazemier and contributors
 Copyright (c) 2016 Luigi Pinca and contributors

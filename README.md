@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 ![Feishu](assets/feishu.png)
 
-`@agnes/channel-feishu` **0.1.11**. Feishu and Lark WebSocket channel using the AGH channel bridge.
+`@agnes/channel-feishu` **0.1.12**. Feishu and Lark WebSocket channel using the AGH channel bridge.
 
 ## Requirements
 
@@ -12,13 +12,13 @@ AGH contract version >=0.1.0 **with the unified channel bridge and Extension API
 
 ## Install
 
-Once listed, install through **Plugins → Market** and review its permissions. For a locally built package, use **Plugins → Add plugin** and select the local archive. Published versions can also be installed by their fixed tags. For example:
+Once listed, install through **Plugins → Market** and review its permissions. The Git source below follows the fork's `main` branch. To pin an install, replace `main` with the full commit SHA.
 
 ```sh
-agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
+agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#main
 ```
 
-Tags resolve to immutable Git commits. Release commits include the complete `dist/` runtime, local icon and third-party notices; consumers do not need npm install or a sibling AGH checkout. A `.tgz` archive can also be installed from **Plugins → Add plugin**. Inspect the requested network, credential, storage and managed-service capabilities before trusting and enabling it.
+Release commits include the complete `dist/` runtime, local icon and third-party notices; consumers do not need npm install or a sibling AGH checkout. A `.tgz` archive can also be installed from **Plugins → Add plugin**. Inspect the requested network, credential, storage and managed-service capabilities before trusting and enabling it.
 
 ## Bind a Feishu or Lark bot
 

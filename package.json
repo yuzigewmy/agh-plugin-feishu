@@ -1,6 +1,6 @@
 {
   "name": "@agnes/channel-feishu",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -32,6 +32,9 @@
     "vitest": "5.0.0",
     "tsx": "4.23.13",
     "@types/node": "26.4.1"
+  },
+  "overrides": {
+    "ws": "8.23.0"
   },
   "agnes": {
     "hostProvidedExternals": {
