@@ -1,5 +1,5 @@
 import { FeishuError } from './errors.js'
-import type { Credentials, Domain, Gateway, Media, OutboundFile } from './contracts.js'
+import type { Credentials, Domain, Gateway, Media, OutboundFile, ReplyTarget } from './contracts.js'
 import { sdkSocket, type Socket, type SocketFactory } from './sdk-socket.js'
 // Feishu documents 10015 as a wrong App Secret. Classify it only at the tenant token endpoint.
 export const WRONG_APP_SECRET = 10015
@@ -313,11 +313,11 @@ export class RealGateway implements Gateway {
       mime: response.headers.get('content-type')?.split(';')[0]?.trim() || media.mime,
     }
   }
-  send(chatId: string, markdown: string, uuid: string) {
+  send(chatId: string, markdown: string, uuid: string, reply?: ReplyTarget) {
     const content = { zh_cn: { content: [[{ tag: 'md', text: markdown }]] } }
-    return this.create(chatId, 'post', content, uuid)
+    return this.create(chatId, 'post', content, uuid, reply)
   }
-  async sendFile(chatId: string, file: OutboundFile, uuid: string) {
+  async sendFile(chatId: string, file: OutboundFile, uuid: string, reply?: ReplyTarget) {
     if (!this.ready) throw new FeishuError('NOT_CONNECTED')
     if (!file.bytes.byteLength || file.bytes.byteLength > maxFileBytes) throw new FeishuError('LIMIT')
     const version = this.version
@@ -340,10 +340,10 @@ export class RealGateway implements Gateway {
     if (version !== this.version) throw new FeishuError('CANCELLED')
     const key = (result.data as Record<string, unknown> | undefined)?.[keyField]
     if (typeof key !== 'string' || !key) throw new FeishuError('RESPONSE')
-    return this.create(chatId, image ? 'image' : video ? 'media' : voice ? 'audio' : 'file', { [keyField]: key }, uuid)
+    return this.create(chatId, image ? 'image' : video ? 'media' : voice ? 'audio' : 'file', { [keyField]: key }, uuid, reply)
   }
-  sendCard(chatId: string, card: Record<string, unknown>, uuid: string) {
-    return this.create(chatId, 'interactive', card, uuid)
+  sendCard(chatId: string, card: Record<string, unknown>, uuid: string, reply?: ReplyTarget) {
+    return this.create(chatId, 'interactive', card, uuid, reply)
   }
   async updateText(messageId: string, markdown: string) {
     if (!this.ready) throw new FeishuError('NOT_CONNECTED')
@@ -364,10 +364,14 @@ export class RealGateway implements Gateway {
     type: 'post' | 'interactive' | 'image' | 'media' | 'audio' | 'file',
     content: unknown,
     uuid: string,
+    reply?: ReplyTarget,
   ) {
     if (!this.ready) throw new FeishuError('NOT_CONNECTED')
-    const result = await this.json('/open-apis/im/v1/messages?receive_id_type=chat_id', 'POST', {
-      receive_id: chatId,
+    const path = reply
+      ? `/open-apis/im/v1/messages/${encodeURIComponent(reply.messageId)}/reply`
+      : '/open-apis/im/v1/messages?receive_id_type=chat_id'
+    const result = await this.json(path, 'POST', {
+      ...(reply ? (reply.inThread ? { reply_in_thread: true } : {}) : { receive_id: chatId }),
       msg_type: type,
       content: JSON.stringify(content),
       uuid,

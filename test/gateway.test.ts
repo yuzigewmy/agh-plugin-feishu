@@ -5,7 +5,7 @@ import { feishuProvider } from '../src/index.js'
 import { RealGateway } from '../src/gateway.js'
 import { scopedAccountId } from '../src/pairing.js'
 import type { SocketFactory, SocketOptions } from '../src/sdk-socket.js'
-import { png } from './helpers.js'
+import { payload, png } from './helpers.js'
 function fixture(
   options: {
     redirect?: boolean
@@ -24,13 +24,15 @@ function fixture(
   const calls: { url: string; init: RequestInit }[] = []
   let socketOptions!: SocketOptions
   const close = vi.fn()
+  let messageCallback: ((raw: unknown) => Promise<void>) | undefined
   let cardCallback: ((raw: unknown) => Promise<void>) | undefined
   const cards: unknown[] = []
   let uploads = 0
   const socketFactory: SocketFactory = (value) => {
     socketOptions = value
     return {
-      start: async (_callback, onCard) => {
+      start: async (onMessage, onCard) => {
+        messageCallback = onMessage
         cardCallback = onCard
         if (!options.notReady) value.onReady()
       },
@@ -78,7 +80,7 @@ function fixture(
     }
     if (url.includes('/messages/') && (init?.method === 'PATCH' || init?.method === 'PUT'))
       return Response.json(options.apiError ? { code: 999 } : { code: 0, data: {} })
-    if (url.includes('/messages?'))
+    if (url.includes('/messages?') || url.endsWith('/reply'))
       return Response.json(
         options.apiError
           ? { code: 999, msg: 'synthetic-secret-must-not-leak' }
@@ -98,10 +100,10 @@ function fixture(
         cards.push(raw)
       },
     )
-  const adapter = new FeishuAdapter(feishuProvider.manifest, gateway)
+  const adapter = new FeishuAdapter(feishuProvider.manifest, gateway, options.domain)
   const peer = { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: options.domain ?? 'feishu' } as const
-  const connect = () => adapter.connect({
-    credentials: { appId: 'cli_synthetic', appSecret: 'synthetic', ...peer },
+  const connect = (scoped = true) => adapter.connect({
+    credentials: { appId: 'cli_synthetic', appSecret: 'synthetic', ...(scoped ? peer : {}) },
     signal: stop.signal,
     log: { info() {}, warn() {}, error() {} },
     onEvent() {},
@@ -112,6 +114,7 @@ function fixture(
     target: { chatId: peer.ownerChatId, accountId: scopedAccountId('cli_synthetic', peer), deliveryKey: 'delivery' },
     gateway,
     cards,
+    receive: (raw: unknown) => messageCallback!(raw),
     click: (raw: unknown) => cardCallback?.(raw),
     stop,
     start,
@@ -286,6 +289,70 @@ describe('Feishu HTTP and official WS lifecycle boundary', () => {
       expect(messages.map(({ msg_type }) => msg_type)).toEqual(['post', 'image', 'post'])
       expect(JSON.parse(messages[2].content).zh_cn.content[0][0].text)
         .toBe('remote.pdf（请在 AGH 中查看）\n\nafter')
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it.each(['feishu', 'lark'] as const)('replies on %s to the original message and retains its topic for every part', async (domain) => {
+    const f = fixture({ domain })
+    await f.connect(false)
+    try {
+      const incoming = payload('text', { text: 'question' }, true)
+      await f.receive({ ...incoming, message: { ...incoming.message, thread_id: 'omt_topic' } })
+      const target = { chatId: 'oc_chat', threadId: 'omt_topic', deliveryKey: 'reply' }
+      const message = {
+        replyTo: { chatId: 'oc_chat', messageId: 'om_message' },
+        blocks: [
+          { kind: 'text' as const, markdown: 'answer' },
+          { kind: 'file' as const, name: 'chart.png', mime: 'image/png', bytes: png },
+          { kind: 'card' as const, title: 'status', body: 'done' },
+        ],
+      }
+      await expect(f.adapter.send({ ...target, threadId: 'omt_other' }, message)).rejects.toThrow('TARGET_UNCONFIRMED')
+      expect(f.calls.some(({ url }) => url.includes('/messages'))).toBe(false)
+      await expect(f.adapter.send(target, message)).resolves.toMatchObject({ messageId: 'om_sent' })
+      await f.adapter.send(target, message)
+      const sends = f.calls.filter(({ url }) => url.includes('/messages'))
+      const origin = domain === 'lark' ? 'https://open.larksuite.com' : 'https://open.feishu.cn'
+      expect(sends.map(({ url, init }) => [url, init.method])).toEqual(
+        Array.from({ length: 6 }, () => [`${origin}/open-apis/im/v1/messages/om_message/reply`, 'POST']),
+      )
+      const bodies = sends.map(({ init }) => JSON.parse(String(init.body)))
+      expect(bodies.slice(0, 3).map(({ msg_type, reply_in_thread }) => [msg_type, reply_in_thread])).toEqual([
+        ['post', true], ['image', true], ['interactive', true],
+      ])
+      expect(bodies.slice(0, 3).map(({ content }) => JSON.parse(content))).toEqual([
+        { zh_cn: { content: [[{ tag: 'md', text: 'answer' }]] } },
+        { image_key: 'upload_1' },
+        expect.objectContaining({ schema: '2.0' }),
+      ])
+      expect(bodies).not.toContainEqual(expect.objectContaining({ receive_id: expect.anything() }))
+      expect(bodies.slice(3).map(({ uuid }) => uuid)).toEqual(bodies.slice(0, 3).map(({ uuid }) => uuid))
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it('constrains a bound DM reply to the verified owner and original chat', async () => {
+    const f = fixture()
+    await f.connect()
+    try {
+      const incoming = payload()
+      await f.receive(incoming)
+      await f.receive({ ...incoming, message: { ...incoming.message, message_id: 'om_other', chat_id: 'oc_other' } })
+      const blocks = [{ kind: 'text' as const, markdown: 'answer' }]
+      const replyTo = { chatId: 'oc_chat', messageId: 'om_message' }
+      await expect(f.adapter.send(f.target, { blocks, replyTo: { ...replyTo, chatId: 'oc_other' } }))
+        .rejects.toThrow('TARGET_UNCONFIRMED')
+      await expect(f.adapter.send(f.target, { blocks, replyTo: { ...replyTo, messageId: 'om_other' } }))
+        .rejects.toThrow('TARGET_UNCONFIRMED')
+      await expect(f.adapter.send({ ...f.target, threadId: 'omt_other' }, { blocks }))
+        .rejects.toThrow('TARGET_UNCONFIRMED')
+      expect(f.calls.some(({ url }) => url.includes('/messages'))).toBe(false)
+      await f.adapter.send(f.target, { blocks, replyTo })
+      expect(JSON.parse(String(f.calls.at(-1)!.init.body))).not.toHaveProperty('reply_in_thread')
+      expect(f.calls.at(-1)?.url).toBe('https://open.feishu.cn/open-apis/im/v1/messages/om_message/reply')
     } finally {
       await f.adapter.disconnect()
     }

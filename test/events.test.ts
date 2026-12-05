@@ -93,13 +93,21 @@ describe('Feishu event normalization', () => {
     expect(result.media).toHaveLength(51)
     expect(result.event.text).toBe('safe')
   })
-  it('carries the quoted message id from parent_id and omits it otherwise', () => {
+  it('carries the quoted message id and preserves only the explicit group topic', () => {
     const quoted = payload()
     ;(quoted.message as Record<string, unknown>).parent_id = 'om_parent'
     expect(normalize(quoted, 'cli_app', 'ou_bot')!.event).toMatchObject({ quotedMessageId: 'om_parent' })
     expect(normalize(payload(), 'cli_app', 'ou_bot')!.event).not.toHaveProperty('quotedMessageId')
     ;(quoted.message as Record<string, unknown>).parent_id = 'bad\u0000id'
     expect(normalize(quoted, 'cli_app', 'ou_bot')!.event).not.toHaveProperty('quotedMessageId')
+
+    const group = payload('text', { text: 'topic' }, true)
+    const thread = { ...group, message: { ...group.message, parent_id: 'om_parent', thread_id: 'omt_topic' } }
+    expect(normalize(thread, 'cli_app', 'ou_bot')!.event).toMatchObject({
+      chat: { id: 'oc_chat', type: 'group', threadId: 'omt_topic' }, quotedMessageId: 'om_parent',
+    })
+    const noThread = { ...group, message: { ...group.message, root_id: 'om_root' } }
+    expect(normalize(noThread, 'cli_app', 'ou_bot')!.event.chat).not.toHaveProperty('threadId')
   })
   it('normalizes card.action.trigger in the SDK-flattened and the nested shape', () => {
     const expected = {

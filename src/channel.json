@@ -1,7 +1,7 @@
 {
   "id": "feishu",
   "displayName": "飞书",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "auth": {
     "modes": [
       "qr"
@@ -49,6 +49,7 @@
     "textChars": 8000,
     "cardBytes": 30000,
     "editWindowMs": 1209600000,
+    "maxAttachmentBytes": 30000000,
     "rate": {
       "perChatPerMin": 20,
       "perAccountPerSec": 10

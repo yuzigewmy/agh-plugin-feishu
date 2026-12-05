@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
-import type { ChannelAuthFlow, ChannelAuthStartInput, ChannelAuthStep } from '@agnes/plugin-runtime/channel-contract'
+import type { ChannelAuthFirstMessage, ChannelAuthFlow, ChannelAuthStartInput, ChannelAuthStep } from '@agnes/plugin-runtime/channel-contract'
+import { DEFAULT_JSON_DATA_MAX_BYTES } from '@agnes/protocol'
 import { registerApp } from '@larksuiteoapi/node-sdk'
 import type { Domain } from './contracts.js'
 import { normalize, record, required } from './events.js'
@@ -15,7 +16,7 @@ const ownerIdPattern = /^ou_[A-Za-z0-9_-]{1,240}$/
 const chatIdPattern = /^oc_[A-Za-z0-9_-]{1,240}$/
 
 type VerifiedPeer = { ownerOpenId: string; ownerChatId: string }
-type FirstPrivateMessage = VerifiedPeer & { pairingMessageId: string }
+type FirstPrivateMessage = VerifiedPeer & { pairingMessageId: string; text?: string }
 type PairingGateway = Pick<RealGateway, 'startPairing' | 'pairingBot' | 'appCreator' | 'stop'>
 
 const terminalMessages = {
@@ -80,7 +81,12 @@ function firstPrivateMessage(
       (!event.text && !incoming?.media.length)
     )
       return
-    return { ownerOpenId: owner, ownerChatId: event.chat.id, pairingMessageId: event.messageId }
+    return {
+      ownerOpenId: owner,
+      ownerChatId: event.chat.id,
+      pairingMessageId: event.messageId,
+      ...(!incoming?.media.length && event.text ? { text: event.text } : {}),
+    }
   } catch {
     return undefined
   }
@@ -196,7 +202,6 @@ export function beginFeishuPairing(
       let owner = user?.open_id
       let bot: Awaited<ReturnType<PairingGateway['pairingBot']>> | undefined
       let earlyMessage: FirstPrivateMessage | undefined
-      let awaitingPublication = false
       let peer: FirstPrivateMessage | undefined
       try {
         // The developer console needs a live socket before it will save long-connection delivery.
@@ -206,14 +211,12 @@ export function beginFeishuPairing(
           async (raw) => {
             if (lifetime.aborted || !owner) return
             const waiting = stage === 'waiting-for-private-message'
-            if (!waiting && awaitingPublication) return
             const match = firstPrivateMessage(raw, appId, bot?.botId ?? '', owner, authorizedAt)
             if (!match) {
               ignoredMessages = Math.min(ignoredMessages + 1, 999)
               return
             }
-            // The authorized scanner can send as soon as the socket opens. Keep only the
-            // verified peer identity while the initial bot check is in flight.
+            // Retain verified proof while Feishu's published bot state catches up.
             if (waiting) verified.resolve(match)
             else earlyMessage ??= match
           },
@@ -227,8 +230,6 @@ export function beginFeishuPairing(
           } catch (error) {
             lifetime.throwIfAborted()
             if (error instanceof FeishuError && error.reason === 'API' && error.status === WRONG_APP_SECRET) throw error
-            awaitingPublication = true
-            earlyMessage = undefined
             progress.step = {
               state: 'scanned',
               hint: '长连接已打开。请在飞书开放平台启用机器人、保存「使用长连接接收事件」和消息订阅，再发布应用。',
@@ -249,18 +250,31 @@ export function beginFeishuPairing(
         const name = bot.botName ? `「${bot.botName}」` : '刚授权的机器人'
         progress.step = {
           state: 'scanned',
-          hint: `请在${platform}打开${name}（https://${host}/client/bot/open?appId=${appId}），发送一条普通私聊消息完成绑定。绑定成功后就可以发送任务。`,
+          hint: `请在${platform}打开${name}（https://${host}/client/bot/open?appId=${appId}），发送一条普通私聊消息完成绑定。请在绑定后发送附件。`,
         }
         peer = earlyMessage ?? await verified.promise
       } finally {
         await gateway.stop()
       }
-      if (peer && !lifetime.aborted)
+      if (peer && !lifetime.aborted) {
+        const { text, ...verifiedPeer } = peer
+        const firstMessage: ChannelAuthFirstMessage | undefined = text
+          ? {
+              messageId: verifiedPeer.pairingMessageId,
+              userId: verifiedPeer.ownerOpenId,
+              chatId: verifiedPeer.ownerChatId,
+              content: [{ type: 'text', text }],
+            }
+          : undefined
         progress.step = {
           state: 'completed',
-          credentials: { appId, appSecret, ...peer, region },
-          accountMeta: { accountId: scopedAccountId(appId, { ...peer, region }) },
+          credentials: { appId, appSecret, ...verifiedPeer, region },
+          accountMeta: { accountId: scopedAccountId(appId, { ...verifiedPeer, region }) },
+          ...(firstMessage && Buffer.byteLength(JSON.stringify(firstMessage)) <= DEFAULT_JSON_DATA_MAX_BYTES
+            ? { firstMessage }
+            : {}),
         }
+      }
     } catch (error) {
       const code = (error as { code?: string } | null)?.code
       if (code === 'expired_token') timedOut = true

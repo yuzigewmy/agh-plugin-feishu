@@ -19,7 +19,7 @@ import type {
 } from '@agnes/plugin-runtime/channel-contract'
 import { sessionKeyFor } from '@agnes/plugin-runtime/channel-contract'
 import type { ContentBlock, UINode } from '@agnes/protocol'
-import type { Domain, Gateway } from './contracts.js'
+import type { Domain, Gateway, ReplyTarget } from './contracts.js'
 import { MAX_MEDIA_BYTES, MAX_MEDIA_COUNT, normalize, normalizeCardAction, segment } from './events.js'
 import { FeishuError, mediaFailure } from './errors.js'
 import { neutralizeMarkdown } from './markdown.js'
@@ -39,6 +39,7 @@ export class FeishuAdapter implements ChannelAdapter {
   private queued = 0
   private connecting: ReturnType<Gateway['start']> | undefined
   private chats = new Map<string, ChatKind>()
+  private replyTargets = new Map<string, { id: string; threadId?: string }>()
   constructor(
     readonly manifest: ChannelManifest,
     private gateway: Gateway,
@@ -113,6 +114,7 @@ export class FeishuAdapter implements ChannelAdapter {
     this.botName = undefined
     this.peer = undefined
     this.chats.clear()
+    this.replyTargets.clear()
     await this.gateway.stop()
     await this.tail
     this.connecting = undefined
@@ -185,6 +187,10 @@ export class FeishuAdapter implements ChannelAdapter {
       event.text += '\n[飞书附件未能同步：' + failed.join('；') + '。请检查应用权限、网络或文件大小后重发。]'
     if (epoch !== this.epoch || !this.options) return
     this.confirm(event.chat.id, event.chat.type)
+    if (this.replyTargets.size >= 1024 && !this.replyTargets.has(event.messageId))
+      this.replyTargets.delete(this.replyTargets.keys().next().value!)
+    const { id, threadId } = event.chat
+    this.replyTargets.set(event.messageId, threadId ? { id, threadId } : { id })
     this.options.onEvent(event)
   }
   private confirm(chatId: string, type: ChatKind) {
@@ -396,6 +402,21 @@ export class FeishuAdapter implements ChannelAdapter {
       (target.accountId === this.accountId ? target.chatType : undefined)
     if (!this.connected || !this.gateway.ready || !type || (target.accountId && target.accountId !== this.accountId))
       throw new FeishuError('TARGET_UNCONFIRMED')
+    const replyTo = message.replyTo
+    let reply: ReplyTarget | undefined
+    if (replyTo) {
+      const original = this.replyTargets.get(replyTo.messageId)
+      if (
+        replyTo.chatId !== target.chatId ||
+        original?.id !== target.chatId ||
+        original.threadId !== target.threadId ||
+        (replyTo.accountId && replyTo.accountId !== this.accountId)
+      )
+        throw new FeishuError('TARGET_UNCONFIRMED')
+      reply = { messageId: replyTo.messageId, inThread: target.threadId !== undefined }
+    } else if (target.threadId !== undefined) {
+      throw new FeishuError('TARGET_UNCONFIRMED')
+    }
     if (message.blocks.length !== 1 && message.blocks.some((b) => b.kind === 'surface' || b.kind === 'approval'))
       throw new FeishuError('EDIT_UNSUPPORTED')
     const epoch = this.epoch
@@ -418,7 +439,7 @@ export class FeishuAdapter implements ChannelAdapter {
       for (let index = 0; index < chars.length; index += 8000) {
         settled()
         const part = chars.slice(index, index + 8000).join('')
-        last = await this.gateway.send(target.chatId, part, uuidOf(part))
+        last = await this.gateway.send(target.chatId, part, uuidOf(part), reply)
         settled()
       }
     }
@@ -428,7 +449,7 @@ export class FeishuAdapter implements ChannelAdapter {
         settled()
         const digest = createHash('sha256').update(block.bytes).digest('hex')
         const uuid = uuidOf(JSON.stringify([block.name, block.mime, digest]))
-        last = await this.gateway.sendFile(target.chatId, { ...block, bytes: block.bytes }, uuid)
+        last = await this.gateway.sendFile(target.chatId, { ...block, bytes: block.bytes }, uuid, reply)
         settled()
         continue
       }
@@ -444,7 +465,7 @@ export class FeishuAdapter implements ChannelAdapter {
       if (new TextEncoder().encode(JSON.stringify(card)).length > this.manifest.limits.cardBytes)
         throw new FeishuError('TOO_LARGE')
       settled()
-      last = cardId = await this.gateway.sendCard(target.chatId, card, uuidOf(JSON.stringify(card)))
+      last = cardId = await this.gateway.sendCard(target.chatId, card, uuidOf(JSON.stringify(card)), reply)
       settled()
     }
     await flush()

@@ -138,6 +138,7 @@ export function normalize(input: unknown, appId: string, botId: string): Incomin
   const time = Number(message.create_time)
   if (!Number.isFinite(time) || time < 0 || time > 8.64e15) throw new Error('Invalid Feishu time')
   const quoted = optional(message.parent_id, 512)
+  const threadId = message.chat_type === 'group' ? optional(message.thread_id, 512) : undefined
   return {
     event: {
       kind: 'message',
@@ -145,7 +146,7 @@ export function normalize(input: unknown, appId: string, botId: string): Incomin
       messageId: id,
       accountId: appId,
       at: new Date(time).toISOString(),
-      chat: { id: chat, type: message.chat_type === 'p2p' ? 'dm' : 'group' },
+      chat: { id: chat, type: message.chat_type === 'p2p' ? 'dm' : 'group', ...(threadId ? { threadId } : {}) },
       sender: { userId: user, raw: {} },
       text: strip(texts.join('\n')).trim(),
       attachments: [],

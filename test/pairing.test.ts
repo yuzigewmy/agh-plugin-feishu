@@ -84,6 +84,12 @@ it('accepts the first ordinary private message from the Feishu scanner and close
             ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: 'feishu',
           }),
         },
+        firstMessage: {
+          messageId: 'om_message',
+          chatId: 'oc_chat',
+          userId: 'ou_user',
+          content: [{ type: 'text', text: 'An ordinary first private message' }],
+        },
       })
       expect(f.gateway.ready).toBe(false)
     })
@@ -118,10 +124,27 @@ it('keeps the verified scanner’s first private message while bot verification 
       expect(await f.next()).toMatchObject({
         state: 'completed',
         credentials: { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', pairingMessageId: 'om_message' },
+        firstMessage: { content: [{ type: 'text', text: 'An early private message' }] },
       })
     })
   } finally {
     confirmBot({ botId: 'ou_bot', botName: 'Test bot' })
+    await f.flow.cancel?.()
+  }
+})
+
+it('completes identity verification without submitting an incomplete first message with media', async () => {
+  const f = pairing({ scanner: 'ou_user' })
+  try {
+    await f.expectQr()
+    await f.ready()
+    await f.gateway.emit(payload('file', { file_key: 'file_01', file_name: 'report.xlsx' }))
+    await vi.waitFor(async () => {
+      const result = await f.next()
+      expect(result).toMatchObject({ state: 'completed', credentials: { pairingMessageId: 'om_message' } })
+      expect(result).not.toHaveProperty('firstMessage')
+    })
+  } finally {
     await f.flow.cancel?.()
   }
 })
@@ -182,7 +205,7 @@ it('retains the socket failure stage without returning platform error details', 
   })
 })
 
-it('keeps the initial socket open for publication and binds only after activation', async () => {
+it('retains a verified scanner message during publication and binds only after activation', async () => {
   const gateway = new PairingGateway()
   let rejectUnpublished!: (error: Error) => void
   gateway.pairingBot.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectUnpublished = reject }))
@@ -190,25 +213,20 @@ it('keeps the initial socket open for publication and binds only after activatio
   try {
     await f.expectQr()
     await vi.waitFor(() => expect(gateway.pairingBot).toHaveBeenCalled())
-    const prepublication = payload('text', { text: 'Early message' })
-    await gateway.emit(prepublication)
     rejectUnpublished(new Error('not yet published'))
     await vi.waitFor(async () => {
       expect(await f.next()).toMatchObject({ state: 'scanned', hint: expect.stringContaining('再发布应用') })
       expect(gateway.ready).toBe(true)
     })
-    await gateway.emit(prepublication)
-    await f.ready(5_000)
-    await gateway.emit({
-      ...prepublication,
-      message: { ...prepublication.message, message_id: 'om_after_publication' },
-    })
+    await gateway.emit(payload('text', { text: 'Early message' }))
+    expect(await f.next()).toMatchObject({ state: 'scanned' })
     await vi.waitFor(async () => {
       expect(await f.next()).toMatchObject({
         state: 'completed',
-        credentials: { pairingMessageId: 'om_after_publication' },
+        credentials: { pairingMessageId: 'om_message' },
+        firstMessage: { content: [{ type: 'text', text: 'Early message' }] },
       })
-    })
+    }, { timeout: 5_000 })
   } finally {
     rejectUnpublished(new Error('not yet published'))
     await f.flow.cancel?.()

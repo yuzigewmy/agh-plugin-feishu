@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9
+
+- Keep the verified scanner's first private message while bot publication is pending. Pass its text to a compatible Harness so it can admit that task after creating the private binding.
+- Support Feishu and Lark native replies for authenticated messages and topic replies with the original topic preserved.
+- Advertise the platform's 30 MB single-file limit to a compatible Harness.
+
 ## 0.1.8
 
 - Advertise verified private chat discovery to the AGH channel bridge so a Feishu or Lark QR authorization can bind the verified chat to the session.
