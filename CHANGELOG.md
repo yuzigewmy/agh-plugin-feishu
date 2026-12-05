@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- Advertise verified private chat discovery to the AGH channel bridge so a Feishu or Lark QR authorization can bind the verified chat to the session.
+
 ## 0.1.7
 
 - Preserve the verified scanner's first private message while the temporary Feishu or Lark connection verifies bot readiness. Complete binding only after the bot is confirmed active.

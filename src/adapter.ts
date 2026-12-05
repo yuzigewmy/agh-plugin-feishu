@@ -295,7 +295,7 @@ export class FeishuAdapter implements ChannelAdapter {
     }
   }
   capabilities() {
-    return { ...this.manifest.capabilities }
+    return { ...this.manifest.capabilities, read: { chats: true } }
   }
   render(node: UINode, _context: RenderContext): ChannelMessage | null {
     if (node.kind === 'assistant') return { blocks: [{ kind: 'text', markdown: node.text }] }

@@ -66,6 +66,7 @@ describe('managed Feishu provider and adapter', () => {
     const f = await connected({ ...peer, pairingMessageId: 'om_pairing' })
     try {
       expect(f.states).toHaveBeenCalledWith({ status: 'connected', accountId })
+      expect(f.adapter.capabilities().read?.chats).toBe(true)
       expect(await f.adapter.listChats()).toEqual({
         chats: [{ id: 'oc_chat', routeId: segment('oc_chat'), chatType: 'dm' }],
       })
