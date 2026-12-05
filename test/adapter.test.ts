@@ -8,7 +8,7 @@ import { segment } from '../src/events.js'
 import { scopedAccountId } from '../src/pairing.js'
 import { FakeGateway, cardClick, payload, png } from './helpers.js'
 import type { CardActionEvent, MessageEvent } from '@agnes/plugin-runtime/channel-contract'
-async function connected(scope: Record<string, string> = {}) {
+async function connected(scope: Record<string, string> = {}, receiveGroupQuestions = false) {
   const gateway = new FakeGateway()
   const adapter = new FeishuAdapter(feishuProvider.manifest, gateway)
   const events: MessageEvent[] = [],
@@ -19,6 +19,7 @@ async function connected(scope: Record<string, string> = {}) {
     credentials: { appId: 'cli_synthetic', appSecret: 'synthetic', ...scope },
     signal: stop.signal,
     onStateChange: states,
+    receiveGroupQuestions,
     onEvent: (e) => {
       if (e.kind === 'message') events.push(e)
       if (e.kind === 'cardAction') clicks.push(e)
@@ -28,6 +29,39 @@ async function connected(scope: Record<string, string> = {}) {
   return { gateway, adapter, events, clicks, stop, states }
 }
 describe('managed Feishu provider and adapter', () => {
+  it('admits genuine group mentions into the isolated lane and rechecks the recipient on send', async () => {
+    const f = await connected({ ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: 'feishu' }, true)
+    try {
+      const group = payload('text', { text: '@_bot 帮我总结这段文字' }, true)
+      const source = { ...group.message, chat_id: 'oc_group', message_id: 'om_group', thread_id: 'omt_source' }
+      await f.gateway.emit({ ...group, message: source })
+      expect(f.events).toHaveLength(0)
+      await f.gateway.emit({
+        ...group,
+        sender: { sender_type: 'user', sender_id: { open_id: 'ou_group_member' } },
+        message: { ...source, mentions: [{ key: '@_bot', id: { open_id: 'ou_bot' } }] },
+      })
+      const accepted = f.events[0]!
+      expect(accepted).toMatchObject({
+        text: '帮我总结这段文字',
+        groupQuestion: true,
+        chat: { type: 'group', id: 'oc_group', threadId: 'omt_source' },
+      })
+      expect(await f.adapter.verifyGroupQuestion(accepted, f.stop.signal)).toBe(false)
+      const target = { accountId: accepted.accountId, chatId: accepted.chat.id, chatType: 'group' as const, threadId: 'omt_source' }
+      const message = {
+        replyTo: { accountId: accepted.accountId, chatId: accepted.chat.id, messageId: accepted.messageId },
+        blocks: [{ kind: 'text' as const, markdown: '公开答案' }],
+      }
+      await expect(f.adapter.send(target, message)).rejects.toThrow('TARGET_UNCONFIRMED')
+      f.gateway.internalGroups.add(target.chatId)
+      expect(await f.adapter.verifyGroupQuestion(accepted, f.stop.signal)).toBe(true)
+      await expect(f.adapter.send({ ...target, threadId: 'omt_other' }, message)).rejects.toThrow('TARGET_UNCONFIRMED')
+      await expect(f.adapter.send(target, message)).resolves.toMatchObject({ chatId: target.chatId })
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
   it('registers the platform with empty instances and validates the public contract', () => {
     expect(() => channelKind.validate(feishuProvider)).not.toThrow()
     const registerChannel = vi.fn()

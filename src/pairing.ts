@@ -156,6 +156,8 @@ export function beginFeishuPairing(
           scopes: {
             tenant: [
               'im:message.p2p_msg:readonly',
+              'im:message.group_at_msg:readonly',
+              'im:chat:read',
               'im:message:send_as_bot',
               'im:message:update',
               'im:resource',

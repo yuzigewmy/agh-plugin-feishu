@@ -50,6 +50,16 @@ export class RealGateway implements Gateway {
   async pairingBot() {
     return this.readBot(true)
   }
+  async isInternalGroup(chatId: string, signal: AbortSignal): Promise<boolean> {
+    const response = await this.json(
+      `/open-apis/im/v1/chats/${encodeURIComponent(chatId)}?user_id_type=open_id`,
+      'GET', undefined, true, signal,
+    )
+    const chat = response.data as { external?: unknown; chat_mode?: unknown; chat_status?: unknown } | undefined
+    return chat?.external === false &&
+      (chat.chat_mode === 'group' || chat.chat_mode === 'topic') &&
+      (chat.chat_status === undefined || chat.chat_status === 'normal')
+  }
   async appCreator(): Promise<string> {
     const appId = this.credentials?.appId
     if (!appId) throw new FeishuError('CANCELLED')
@@ -176,10 +186,11 @@ export class RealGateway implements Gateway {
     this.tokenRequest = undefined
     socket?.close()
   }
-  private async request(path: string, method: string, body: unknown, auth: boolean): Promise<Response> {
+  private async request(path: string, method: string, body: unknown, auth: boolean, caller?: AbortSignal): Promise<Response> {
     const version = this.version,
       domain = this.domain,
-      signal = this.abort.signal
+      signal = caller ? AbortSignal.any([caller, this.abort.signal]) : this.abort.signal
+    signal.throwIfAborted()
     const headers: Record<string, string> = {}
     const form = body instanceof FormData ? body : undefined
     if (body !== undefined && !form) headers['content-type'] = 'application/json'
@@ -204,7 +215,7 @@ export class RealGateway implements Gateway {
       return response
     } catch (error) {
       if (error instanceof FeishuError) throw error
-      throw new FeishuError(this.abort.signal.aborted ? 'CANCELLED' : 'NETWORK')
+      throw new FeishuError(signal.aborted ? 'CANCELLED' : 'NETWORK')
     }
   }
   private async bytes(response: Response, limit: number): Promise<Uint8Array> {
@@ -247,8 +258,9 @@ export class RealGateway implements Gateway {
     method: string,
     body?: unknown,
     auth = true,
+    signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
-    const response = await this.request(path, method, body, auth)
+    const response = await this.request(path, method, body, auth, signal)
     let data: Record<string, unknown>
     try {
       data = JSON.parse(new TextDecoder().decode(await this.bytes(response, 512 * 1024)))

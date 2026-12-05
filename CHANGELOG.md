@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.10
+
+- Support the Harness isolated group-question lane for verified Feishu and Lark bot mentions, with internal group checks and native replies to the original message or topic.
+- Request permission to receive group mentions and verify group details when authorizing a bot.
+
 ## 0.1.9
 
 - Keep the verified scanner's first private message while bot publication is pending. Pass its text to a compatible Harness so it can admit that task after creating the private binding.

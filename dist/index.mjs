@@ -19655,7 +19655,7 @@ var require_minimal2 = __commonJS({
 });
 
 // src/channel.json
-var channel_default = { id: "feishu", displayName: "\u98DE\u4E66", version: "0.1.9", auth: { modes: ["qr"], default: "qr", sessionBinding: true, credentialKeys: ["appId", "appSecret", "ownerOpenId", "ownerChatId", "region", "pairingMessageId"] }, connection: { modes: ["websocket"], default: "websocket" }, capabilities: { edit: true, card: true, thread: false, attachment: true, reactions: false, typing: false, voice: true }, credentials: { required: ["appId", "appSecret"], optional: ["ownerOpenId", "ownerChatId", "region", "pairingMessageId"], exposes: [] }, limits: { textChars: 8e3, cardBytes: 3e4, editWindowMs: 12096e5, maxAttachmentBytes: 3e7, rate: { perChatPerMin: 20, perAccountPerSec: 10 } }, events: { supported: ["message", "cardAction"] }, displayNames: { en: "Feishu", "zh-CN": "\u98DE\u4E66" }, icon: "data:image/png;base64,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" };
+var channel_default = { id: "feishu", displayName: "\u98DE\u4E66", version: "0.1.10", auth: { modes: ["qr"], default: "qr", sessionBinding: true, credentialKeys: ["appId", "appSecret", "ownerOpenId", "ownerChatId", "region", "pairingMessageId"] }, connection: { modes: ["websocket"], default: "websocket" }, capabilities: { edit: true, card: true, thread: false, attachment: true, reactions: false, typing: false, voice: true }, credentials: { required: ["appId", "appSecret"], optional: ["ownerOpenId", "ownerChatId", "region", "pairingMessageId"], exposes: [] }, limits: { textChars: 8e3, cardBytes: 3e4, editWindowMs: 12096e5, maxAttachmentBytes: 3e7, rate: { perChatPerMin: 20, perAccountPerSec: 10 } }, events: { supported: ["message", "cardAction"] }, displayNames: { en: "Feishu", "zh-CN": "\u98DE\u4E66" }, icon: "data:image/png;base64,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" };
 
 // src/adapter.ts
 import { createHash as createHash3, randomUUID } from "node:crypto";
@@ -28204,6 +28204,17 @@ var RealGateway = class {
   async pairingBot() {
     return this.readBot(true);
   }
+  async isInternalGroup(chatId, signal) {
+    const response = await this.json(
+      `/open-apis/im/v1/chats/${encodeURIComponent(chatId)}?user_id_type=open_id`,
+      "GET",
+      void 0,
+      true,
+      signal
+    );
+    const chat = response.data;
+    return chat?.external === false && (chat.chat_mode === "group" || chat.chat_mode === "topic") && (chat.chat_status === void 0 || chat.chat_status === "normal");
+  }
   async appCreator() {
     const appId = this.credentials?.appId;
     if (!appId) throw new FeishuError("CANCELLED");
@@ -28313,8 +28324,9 @@ var RealGateway = class {
     this.tokenRequest = void 0;
     socket?.close();
   }
-  async request(path2, method, body, auth) {
-    const version = this.version, domain = this.domain, signal = this.abort.signal;
+  async request(path2, method, body, auth, caller) {
+    const version = this.version, domain = this.domain, signal = caller ? AbortSignal.any([caller, this.abort.signal]) : this.abort.signal;
+    signal.throwIfAborted();
     const headers = {};
     const form = body instanceof FormData ? body : void 0;
     if (body !== void 0 && !form) headers["content-type"] = "application/json";
@@ -28339,7 +28351,7 @@ var RealGateway = class {
       return response;
     } catch (error) {
       if (error instanceof FeishuError) throw error;
-      throw new FeishuError(this.abort.signal.aborted ? "CANCELLED" : "NETWORK");
+      throw new FeishuError(signal.aborted ? "CANCELLED" : "NETWORK");
     }
   }
   async bytes(response, limit) {
@@ -28376,8 +28388,8 @@ var RealGateway = class {
     }
     return out;
   }
-  async json(path2, method, body, auth = true) {
-    const response = await this.request(path2, method, body, auth);
+  async json(path2, method, body, auth = true, signal) {
+    const response = await this.request(path2, method, body, auth, signal);
     let data;
     try {
       data = JSON.parse(new TextDecoder().decode(await this.bytes(response, 512 * 1024)));
@@ -28599,6 +28611,8 @@ function beginFeishuPairing(signal, log, deps = {
           scopes: {
             tenant: [
               "im:message.p2p_msg:readonly",
+              "im:message.group_at_msg:readonly",
+              "im:chat:read",
               "im:message:send_as_bot",
               "im:message:update",
               "im:resource",
@@ -28863,8 +28877,12 @@ var FeishuAdapter = class {
     if (!incoming) return;
     const { event, media } = incoming;
     if (isFeishuPairingText(event.text) || event.messageId === this.peer?.pairingMessageId) return;
-    if (this.peer && (event.chat.type !== "dm" || event.chat.id !== this.peer.ownerChatId || event.sender.userId !== this.peer.ownerOpenId))
-      return;
+    if (this.peer) {
+      if (event.chat.type === "group") {
+        if (!this.options.receiveGroupQuestions || !event.mentions.bot || media.length) return;
+        event.groupQuestion = true;
+      } else if (event.chat.type !== "dm" || event.chat.id !== this.peer.ownerChatId || event.sender.userId !== this.peer.ownerOpenId) return;
+    }
     const failed = [];
     let remaining = MAX_MEDIA_BYTES;
     for (const resource of media.slice(0, MAX_MEDIA_COUNT)) {
@@ -28894,7 +28912,11 @@ var FeishuAdapter = class {
     if (this.replyTargets.size >= 1024 && !this.replyTargets.has(event.messageId))
       this.replyTargets.delete(this.replyTargets.keys().next().value);
     const { id, threadId } = event.chat;
-    this.replyTargets.set(event.messageId, threadId ? { id, threadId } : { id });
+    this.replyTargets.set(event.messageId, {
+      id,
+      ...threadId ? { threadId } : {},
+      ...event.groupQuestion ? { groupQuestion: true } : {}
+    });
     this.options.onEvent(event);
   }
   confirm(chatId, type) {
@@ -28979,6 +29001,13 @@ var FeishuAdapter = class {
   }
   resolveScope(event) {
     return { scope: event.chat.id, isDirectMessage: event.chat.type === "dm" };
+  }
+  async verifyGroupQuestion(event, signal) {
+    const received = this.replyTargets.get(event.messageId);
+    const epoch = this.epoch;
+    if (!this.peer || !this.connected || !this.options?.receiveGroupQuestions || received?.groupQuestion !== true || received.id !== event.chat.id || received.threadId !== event.chat.threadId || event.accountId !== this.accountId) return false;
+    const verified = await this.gateway.isInternalGroup(event.chat.id, signal);
+    return verified && epoch === this.epoch && !signal.aborted;
   }
   credentialOf(event) {
     return {
@@ -29083,23 +29112,27 @@ var FeishuAdapter = class {
     if (epoch !== this.epoch) throw new FeishuError("CANCELLED");
   }
   async send(target, message) {
-    if (this.peer && target.chatId !== this.peer.ownerChatId) throw new FeishuError("TARGET_UNCONFIRMED");
+    const epoch = this.epoch;
+    const original = message.replyTo && this.replyTargets.get(message.replyTo.messageId);
+    const scopedGroup = this.peer && target.chatId !== this.peer.ownerChatId;
+    if (scopedGroup && (original?.groupQuestion !== true || target.chatType !== "group" || !this.options?.receiveGroupQuestions || message.blocks.some((block) => block.kind !== "text"))) throw new FeishuError("TARGET_UNCONFIRMED");
     const type = this.chats.get(target.chatId) ?? (target.accountId === this.accountId ? target.chatType : void 0);
     if (!this.connected || !this.gateway.ready || !type || target.accountId && target.accountId !== this.accountId)
       throw new FeishuError("TARGET_UNCONFIRMED");
     const replyTo = message.replyTo;
     let reply;
     if (replyTo) {
-      const original = this.replyTargets.get(replyTo.messageId);
       if (replyTo.chatId !== target.chatId || original?.id !== target.chatId || original.threadId !== target.threadId || replyTo.accountId && replyTo.accountId !== this.accountId)
         throw new FeishuError("TARGET_UNCONFIRMED");
       reply = { messageId: replyTo.messageId, inThread: target.threadId !== void 0 };
     } else if (target.threadId !== void 0) {
       throw new FeishuError("TARGET_UNCONFIRMED");
     }
+    if (scopedGroup && !await this.gateway.isInternalGroup(target.chatId, this.abort.signal))
+      throw new FeishuError("TARGET_UNCONFIRMED");
+    if (epoch !== this.epoch) throw new FeishuError("CANCELLED");
     if (message.blocks.length !== 1 && message.blocks.some((b) => b.kind === "surface" || b.kind === "approval"))
       throw new FeishuError("EDIT_UNSUPPORTED");
-    const epoch = this.epoch;
     let sequence = 0, last = "", cardId = "";
     const key = target.deliveryKey ?? randomUUID();
     const uuidOf = (part) => createHash3("sha256").update(JSON.stringify([key, sequence++, part])).digest("hex").slice(0, 48);
@@ -29296,7 +29329,7 @@ function surfacePayload(block, chatType, chatId) {
 // src/index.ts
 var feishuProvider = {
   id: "feishu",
-  version: "0.1.9",
+  version: "0.1.10",
   manifest: channel_default,
   async startAuth({ mode, signal, log }) {
     if (mode !== "qr") throw new Error("Feishu pairing requires a QR code");

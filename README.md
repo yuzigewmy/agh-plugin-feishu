@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 ![Feishu](assets/feishu.png)
 
-`@agnes/channel-feishu` **0.1.5**. Feishu and Lark WebSocket channel using the AGH channel bridge.
+`@agnes/channel-feishu` **0.1.10**. Feishu and Lark WebSocket channel using the AGH channel bridge.
 
 ## Requirements
 
@@ -12,7 +12,7 @@ AGH contract version >=0.1.0 **with the unified channel bridge and Extension API
 
 ## Install
 
-Once listed, install through **Plugins → Market** and review its permissions. For a locally built 0.1.5 package, use **Plugins → Add plugin** and select `agnes-channel-feishu-0.1.5.tgz`. Once the version tag is published, the release is also available directly:
+Once listed, install through **Plugins → Market** and review its permissions. For a locally built package, use **Plugins → Add plugin** and select the local archive. Published versions can also be installed by their fixed tags. For example:
 
 ```sh
 agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
@@ -24,7 +24,9 @@ Tags resolve to immutable Git commits. Release commits include the complete `dis
 
 On an AGH build with bot onboarding in **Channels**, choose **Feishu → Bind bot** and complete the native approval. Scan the platform QR code to authorize a bot application. Choose a new bot for a new connection, or choose the same original bot if AGH offers reauthorization. If the bot is awaiting publication, keep the setup open. In Feishu Open Platform, enable the bot, save long-connection delivery for `im.message.receive_v1`, and publish the app. Some tenants require administrator approval.
 
-Open the bot shown in the setup prompt and send an ordinary private message to finish binding. Use the account that scanned the QR code. If Feishu omits the scanner's identity, the app's verified creator sends the message instead. That fallback uses the app's **Manage app resources** permission. Once binding finishes, choose **Enter conversation** in Channels. The first private message confirms the binding. Send another message to start the task.
+Open the bot shown in the setup prompt and send an ordinary private text message to finish binding. Use the account that scanned the QR code. If Feishu omits the scanner's identity, the app's verified creator sends the message instead. That fallback uses the app's **Manage app resources** permission. Compatible Harness builds open the new conversation and use that first text as the first task. The **Enter conversation** link remains available in Channels. Send attachments after binding.
+
+On a compatible Harness, add the bound bot to an internal group and mention it with a text question. The bot replies to the source message or topic. Existing apps must grant `im:message.group_at_msg:readonly` and `im:chat:read` and publish the change for group questions to work.
 
 Existing administrator-configured applications can continue using the public AGH extension APIs with saved App ID and App Secret, the correct Feishu/Lark region and a published app with long-connection messaging enabled. The host owns authorization, credentials, session routing and lifecycle. See the [Chinese guide](README.zh-CN.md) for platform setup, attachments and supported features.
 

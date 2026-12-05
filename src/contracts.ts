@@ -14,6 +14,7 @@ export interface Gateway {
     onInvalidAppSecret?: () => void,
   ): Promise<{ botId: string; botName?: string }>
   stop(): Promise<void>
+  isInternalGroup(chatId: string, signal: AbortSignal): Promise<boolean>
   download(messageId: string, media: Media, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string }>
   send(chatId: string, markdown: string, uuid: string, reply?: ReplyTarget): Promise<string>
   sendFile(chatId: string, file: OutboundFile, uuid: string, reply?: ReplyTarget): Promise<string>

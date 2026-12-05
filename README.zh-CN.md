@@ -13,11 +13,11 @@ agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
 发行提交包含完整 `dist/` 和图标，不需要用户构建或安装依赖。最低 AGH 合同版本为 0.1.0，且必须支持统一渠道桥和 Extension API ^5.26.0。
 
 
-`@agnes/channel-feishu` 0.1.5，独立的平台适配器，需包含统一渠道桥、Extension API 5.26.0 的 AGH。通过官方 Node SDK 1.76.0 长连接接收消息，不需要公网入站端口。支持飞书，平台区域可选国际版 Lark。安装不会自动连接账号。
+`@agnes/channel-feishu` 0.1.10，独立的平台适配器，需包含统一渠道桥、Extension API 5.26.0 的 AGH。通过官方 Node SDK 1.76.0 长连接接收消息，不需要公网入站端口。支持飞书，平台区域可选国际版 Lark。安装不会自动连接账号。
 
 ## 安装
 
-分发文件为 `agnes-channel-feishu-0.1.5.tgz`。在 AGH「插件 → 从来源安装」选择本地 tgz，检查并审阅网络、凭据与受管服务权限，信任并启用；也可在终端运行 `agh plugins add <tgz路径>` 完成审阅。不要打包 node_modules、开发 SDK 链接或机器配置。
+在 AGH「插件 → 从来源安装」选择本地 tgz，检查并审阅网络、凭据与受管服务权限，信任并启用；也可在终端运行 `agh plugins add <tgz路径>` 完成审阅。不要打包 node_modules、开发 SDK 链接或机器配置。
 
 同一 tgz 不包含 Windows 原生二进制，可由匹配版本的 Windows/macOS/Linux Harness 加载。宿主本身要使用对应系统构建，不能把 Windows local 目录复制给 Mac。
 
@@ -27,6 +27,8 @@ agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
 2. 用飞书或 Lark 扫码并授权应用机器人。新增绑定时创建一个新机器人；如果 AGH 提供重新授权入口，请在扫码页选择原来的机器人。如果页面提示等待发布，请保持授权页面打开，在开放平台启用机器人，为 `im.message.receive_v1` 保存长连接接收方式并发布应用。部分租户需要管理员批准。
 3. 打开页面提示的机器人，用扫码账号发送一条普通私聊消息。如果飞书没有返回扫码者身份，则由应用创建者确认，应用需开通「管理应用自身资源」权限。绑定成功后，在渠道卡片点「进入会话」打开托管会话。
 4. 绑定后的机器人同步已核验的私聊。配套的新 Harness 会把完成新绑定的首条普通文本作为任务。请在绑定完成后发送附件。
+
+配套 Harness 支持在同租户群里 @ 已绑定的机器人问文字问题，回复会落在原消息或原话题。已有应用要开通 `im:message.group_at_msg:readonly` 和 `im:chat:read`，并发布更新。
 
 ## 已有手工配置的飞书应用
 
@@ -48,7 +50,7 @@ agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
 - 出站附件：从 AGH 会话取得字节后，飞书支持且不超过 10 MB 的图片以原生图片发送，MP4 和 Opus 分别以视频、语音发送，其余以可下载文件发送。上传沿用 `im:resource` 权限。附件字节不可取时提示在 AGH 中打开。
 - 出站文本：单段最多 8000 Unicode 字符，长消息分段。每条平台消息使用稳定的发送 uuid，重试沿用同一 uuid。发送 API 的去重有效期由平台决定。
 - 支持：兼容版本的 AGH 可将问题和审批选项显示为交互卡片，并在处理后更新卡片。是否允许操作由 AGH 后端验证；不支持的表单仍需在 AGH 中处理。飞书卡片可在发送后 14 天内更新，文本编辑次数和时限受飞书限制。
-- 不提供：线程独立绑定和目录同步。回复沿用普通群聊作用域。
+- 群问答回复原消息及话题。渠道页绑定对象仍为私聊。
 - 随包提供 assets/feishu.png 飞书图标，构建时嵌入渠道声明；运行时不远程加载图标。
 
 ## 生命周期与失败

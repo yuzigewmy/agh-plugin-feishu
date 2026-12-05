@@ -29,6 +29,7 @@ export class FakeGateway implements Gateway {
   updatedCards: { messageId: string; card: Record<string, unknown> }[] = []
   downloads = new Map<string, { bytes: Uint8Array; mime: string } | Error>()
   sent: { chatId: string; text: string; uuid: string }[] = []
+  internalGroups = new Set<string>()
   async start(
     _credentials: Credentials,
     _domain: Domain,
@@ -44,6 +45,10 @@ export class FakeGateway implements Gateway {
   }
   async stop() {
     this.ready = false
+  }
+  async isInternalGroup(chatId: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    return this.internalGroups.has(chatId)
   }
   async download(_id: string, media: Media, maxBytes: number) {
     const found = this.downloads.get(media.key)

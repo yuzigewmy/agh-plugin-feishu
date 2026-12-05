@@ -3,6 +3,7 @@ import type {
   ChannelAdapter,
   ChannelManifest,
   ChannelEvent,
+  MessageEvent,
   ConnectOptions,
   InboundIntent,
   ChannelCredential,
@@ -39,7 +40,7 @@ export class FeishuAdapter implements ChannelAdapter {
   private queued = 0
   private connecting: ReturnType<Gateway['start']> | undefined
   private chats = new Map<string, ChatKind>()
-  private replyTargets = new Map<string, { id: string; threadId?: string }>()
+  private replyTargets = new Map<string, { id: string; threadId?: string; groupQuestion?: true }>()
   constructor(
     readonly manifest: ChannelManifest,
     private gateway: Gateway,
@@ -154,13 +155,16 @@ export class FeishuAdapter implements ChannelAdapter {
     if (!incoming) return
     const { event, media } = incoming
     if (isFeishuPairingText(event.text) || event.messageId === this.peer?.pairingMessageId) return
-    if (
-      this.peer &&
-      (event.chat.type !== 'dm' ||
+    if (this.peer) {
+      if (event.chat.type === 'group') {
+        if (!this.options.receiveGroupQuestions || !event.mentions.bot || media.length) return
+        event.groupQuestion = true
+      } else if (
+        event.chat.type !== 'dm' ||
         event.chat.id !== this.peer.ownerChatId ||
-        event.sender.userId !== this.peer.ownerOpenId)
-    )
-      return
+        event.sender.userId !== this.peer.ownerOpenId
+      ) return
+    }
     const failed: string[] = []
     let remaining = MAX_MEDIA_BYTES
     for (const resource of media.slice(0, MAX_MEDIA_COUNT)) {
@@ -190,7 +194,11 @@ export class FeishuAdapter implements ChannelAdapter {
     if (this.replyTargets.size >= 1024 && !this.replyTargets.has(event.messageId))
       this.replyTargets.delete(this.replyTargets.keys().next().value!)
     const { id, threadId } = event.chat
-    this.replyTargets.set(event.messageId, threadId ? { id, threadId } : { id })
+    this.replyTargets.set(event.messageId, {
+      id,
+      ...(threadId ? { threadId } : {}),
+      ...(event.groupQuestion ? { groupQuestion: true } : {}),
+    })
     this.options.onEvent(event)
   }
   private confirm(chatId: string, type: ChatKind) {
@@ -288,6 +296,17 @@ export class FeishuAdapter implements ChannelAdapter {
   }
   resolveScope(event: ChannelEvent) {
     return { scope: event.chat.id, isDirectMessage: event.chat.type === 'dm' }
+  }
+  async verifyGroupQuestion(event: MessageEvent, signal: AbortSignal): Promise<boolean> {
+    const received = this.replyTargets.get(event.messageId)
+    const epoch = this.epoch
+    if (
+      !this.peer || !this.connected || !this.options?.receiveGroupQuestions ||
+      received?.groupQuestion !== true || received.id !== event.chat.id ||
+      received.threadId !== event.chat.threadId || event.accountId !== this.accountId
+    ) return false
+    const verified = await this.gateway.isInternalGroup(event.chat.id, signal)
+    return verified && epoch === this.epoch && !signal.aborted
   }
   credentialOf(event: ChannelEvent): ChannelCredential {
     return {
@@ -397,7 +416,14 @@ export class FeishuAdapter implements ChannelAdapter {
     if (epoch !== this.epoch) throw new FeishuError('CANCELLED')
   }
   async send(target: ChatTarget, message: ChannelMessage): Promise<MessageRef> {
-    if (this.peer && target.chatId !== this.peer.ownerChatId) throw new FeishuError('TARGET_UNCONFIRMED')
+    const epoch = this.epoch
+    const original = message.replyTo && this.replyTargets.get(message.replyTo.messageId)
+    const scopedGroup = this.peer && target.chatId !== this.peer.ownerChatId
+    if (
+      scopedGroup &&
+      (original?.groupQuestion !== true || target.chatType !== 'group' ||
+        !this.options?.receiveGroupQuestions || message.blocks.some((block) => block.kind !== 'text'))
+    ) throw new FeishuError('TARGET_UNCONFIRMED')
     const type = this.chats.get(target.chatId) ??
       (target.accountId === this.accountId ? target.chatType : undefined)
     if (!this.connected || !this.gateway.ready || !type || (target.accountId && target.accountId !== this.accountId))
@@ -405,7 +431,6 @@ export class FeishuAdapter implements ChannelAdapter {
     const replyTo = message.replyTo
     let reply: ReplyTarget | undefined
     if (replyTo) {
-      const original = this.replyTargets.get(replyTo.messageId)
       if (
         replyTo.chatId !== target.chatId ||
         original?.id !== target.chatId ||
@@ -417,9 +442,11 @@ export class FeishuAdapter implements ChannelAdapter {
     } else if (target.threadId !== undefined) {
       throw new FeishuError('TARGET_UNCONFIRMED')
     }
+    if (scopedGroup && !await this.gateway.isInternalGroup(target.chatId, this.abort.signal))
+      throw new FeishuError('TARGET_UNCONFIRMED')
+    if (epoch !== this.epoch) throw new FeishuError('CANCELLED')
     if (message.blocks.length !== 1 && message.blocks.some((b) => b.kind === 'surface' || b.kind === 'approval'))
       throw new FeishuError('EDIT_UNSUPPORTED')
-    const epoch = this.epoch
     let sequence = 0,
       last = '',
       cardId = ''
