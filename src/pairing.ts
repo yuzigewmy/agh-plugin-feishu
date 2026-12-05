@@ -118,10 +118,11 @@ function deferred<T>() {
 export function beginFeishuPairing(
   signal: AbortSignal,
   log: ChannelAuthStartInput['log'],
-  deps: { register: typeof registerApp; gateway(): PairingGateway } = {
-    register: registerApp,
-    gateway: () => new RealGateway(),
-  },
+  {
+    register = registerApp,
+    gateway: createGateway = () => new RealGateway(),
+    beginPrivateMessageWait,
+  }: { register?: typeof registerApp; gateway?(): PairingGateway; beginPrivateMessageWait?: () => number } = {},
 ): ChannelAuthFlow {
   const cancel = new AbortController()
   const lifetime = AbortSignal.any([cancel.signal, signal])
@@ -137,6 +138,14 @@ export function beginFeishuPairing(
   const expired = (): ChannelAuthStep =>
     stage === 'registration' ? EXPIRED : { state: 'expired', message: terminalMessages[stage] }
   let expiry: ReturnType<typeof setTimeout> | undefined
+  const armExpiry = (remaining: number) => {
+    if (expiry) clearTimeout(expiry)
+    expiry = setTimeout(() => {
+      timedOut = true
+      cancel.abort()
+    }, remaining)
+    expiry.unref()
+  }
   const expire = () => {
     progress.step = timedOut ? expired() : EXPIRED
     initial.resolve(progress.step)
@@ -147,7 +156,7 @@ export function beginFeishuPairing(
   const work = (async () => {
     try {
       lifetime.throwIfAborted()
-      const result = await deps.register({
+      const result = await register({
         signal: lifetime,
         source: 'agnes-harness',
         appPreset: { name: 'Agnes Harness' },
@@ -175,11 +184,7 @@ export function beginFeishuPairing(
           if (!Number.isFinite(expireIn) || expireIn <= 0) throw new Error('Invalid Feishu QR lifetime')
           const qr = qrPayload(url)
           const remaining = Math.min(MAX_PAIRING_SECONDS, expireIn) * 1000
-          expiry = setTimeout(() => {
-            timedOut = true
-            cancel.abort()
-          }, remaining)
-          expiry.unref()
+          armExpiry(remaining)
           progress.step = { state: 'qr', qrPayload: qr, expiresAt: new Date(Date.now() + remaining).toISOString() }
           initial.resolve(progress.step)
         },
@@ -196,11 +201,16 @@ export function beginFeishuPairing(
         (user?.open_id && !ownerIdPattern.test(user.open_id))
       )
         throw new Error('Incomplete Feishu registration')
+      // Once authorized, the Host owns the setup deadline and grants the verified DM window.
+      if (beginPrivateMessageWait && expiry) {
+        clearTimeout(expiry)
+        expiry = undefined
+      }
       const region = user?.tenant_brand === 'lark' || progress.lark ? 'lark' : 'feishu'
       const authorizedAt = Date.now()
       stage = 'socket'
       progress.step = { state: 'scanned', hint: '正在打开已授权飞书机器人的长连接…' }
-      const gateway = deps.gateway()
+      const gateway = createGateway()
       let owner = user?.open_id
       let bot: Awaited<ReturnType<PairingGateway['pairingBot']>> | undefined
       let earlyMessage: FirstPrivateMessage | undefined
@@ -247,6 +257,7 @@ export function beginFeishuPairing(
           if (!ownerIdPattern.test(owner)) throw new FeishuError('APP_CREATOR')
         }
         stage = 'waiting-for-private-message'
+        if (beginPrivateMessageWait) armExpiry(beginPrivateMessageWait() - Date.now())
         const platform = region === 'lark' ? 'Lark' : '飞书'
         const host = region === 'lark' ? 'applink.larksuite.com' : 'applink.feishu.cn'
         const name = bot.botName ? `「${bot.botName}」` : '刚授权的机器人'

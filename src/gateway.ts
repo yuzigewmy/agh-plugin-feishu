@@ -1,5 +1,7 @@
 import { FeishuError } from './errors.js'
-import type { Credentials, Domain, Gateway, Media, OutboundFile, ReplyTarget } from './contracts.js'
+import type {
+  Credentials, Domain, Gateway, GroupQuestionContextSource, Media, OutboundFile, ReplyTarget,
+} from './contracts.js'
 import { sdkSocket, type Socket, type SocketFactory } from './sdk-socket.js'
 // Feishu documents 10015 as a wrong App Secret. Classify it only at the tenant token endpoint.
 export const WRONG_APP_SECRET = 10015
@@ -10,6 +12,16 @@ const imageTypes = new Set([
 ])
 const maxImageBytes = 10_000_000
 const maxFileBytes = 30_000_000
+const groupContextPageSize = 30
+type GroupHistoryMessage = {
+  message_id?: string
+  chat_id?: string
+  thread_id?: string
+  create_time?: string
+  deleted?: boolean
+  msg_type?: string
+  body?: { content?: string }
+}
 export class RealGateway implements Gateway {
   ready = false
   private socket: Socket | undefined
@@ -50,15 +62,54 @@ export class RealGateway implements Gateway {
   async pairingBot() {
     return this.readBot(true)
   }
-  async isInternalGroup(chatId: string, signal: AbortSignal): Promise<boolean> {
+  async isInternalGroup(chatId: string, signal: AbortSignal, requireUnrestricted = false): Promise<boolean> {
     const response = await this.json(
       `/open-apis/im/v1/chats/${encodeURIComponent(chatId)}?user_id_type=open_id`,
       'GET', undefined, true, signal,
     )
-    const chat = response.data as { external?: unknown; chat_mode?: unknown; chat_status?: unknown } | undefined
+    const chat = response.data as {
+      external?: unknown
+      chat_mode?: unknown
+      chat_status?: unknown
+      restricted_mode_setting?: { status?: boolean }
+    } | undefined
     return chat?.external === false &&
       (chat.chat_mode === 'group' || chat.chat_mode === 'topic') &&
-      (chat.chat_status === undefined || chat.chat_status === 'normal')
+      (chat.chat_status === undefined || chat.chat_status === 'normal') &&
+      (!requireUnrestricted || chat.restricted_mode_setting?.status !== true)
+  }
+  async readGroupQuestionContext(source: GroupQuestionContextSource, signal: AbortSignal): Promise<string[]> {
+    const end = Date.parse(source.at)
+    if (!Number.isFinite(end) || !await this.isInternalGroup(source.chatId, signal, true)) return []
+    const query = new URLSearchParams({
+      container_id_type: source.threadId ? 'thread' : 'chat',
+      container_id: source.threadId ?? source.chatId,
+      page_size: String(groupContextPageSize),
+      sort_type: 'ByCreateTimeDesc',
+      ...(source.threadId ? {} : { end_time: String(Math.ceil(end / 1000)) }),
+    })
+    const result = await this.json('/open-apis/im/v1/messages?' + query, 'GET', undefined, true, signal)
+    const items = (result.data as { items?: GroupHistoryMessage[] } | undefined)?.items
+    if (!Array.isArray(items)) return []
+    const seen = new Set([source.messageId, source.quotedMessageId])
+    const texts: string[] = []
+    for (const item of items.slice(0, groupContextPageSize)) {
+      if (!item || typeof item.message_id !== 'string' || !item.message_id || seen.has(item.message_id) ||
+        item.chat_id !== source.chatId || (item.thread_id || undefined) !== source.threadId ||
+        (item.deleted !== undefined && item.deleted !== false) || item.msg_type !== 'text') continue
+      const created = Number(item.create_time)
+      if (!Number.isSafeInteger(created) || created <= 0 || created >= end ||
+        typeof item.body?.content !== 'string') continue
+      let content: { text?: unknown } | null
+      try { content = JSON.parse(item.body.content) } catch { continue }
+      if (typeof content?.text !== 'string') continue
+      const text = content.text.trim().slice(0, 500)
+      if (!text) continue
+      seen.add(item.message_id)
+      texts.push(text)
+      if (texts.length >= 10) break
+    }
+    return texts.reverse()
   }
   async appCreator(): Promise<string> {
     const appId = this.credentials?.appId
@@ -329,7 +380,7 @@ export class RealGateway implements Gateway {
     const content = { zh_cn: { content: [[{ tag: 'md', text: markdown }]] } }
     return this.create(chatId, 'post', content, uuid, reply)
   }
-  async sendFile(chatId: string, file: OutboundFile, uuid: string, reply?: ReplyTarget) {
+  async sendFile(chatId: string, file: OutboundFile, uuid: string, reply?: ReplyTarget, beforePost?: () => Promise<void>) {
     if (!this.ready) throw new FeishuError('NOT_CONNECTED')
     if (!file.bytes.byteLength || file.bytes.byteLength > maxFileBytes) throw new FeishuError('LIMIT')
     const version = this.version
@@ -352,6 +403,8 @@ export class RealGateway implements Gateway {
     if (version !== this.version) throw new FeishuError('CANCELLED')
     const key = (result.data as Record<string, unknown> | undefined)?.[keyField]
     if (typeof key !== 'string' || !key) throw new FeishuError('RESPONSE')
+    await beforePost?.()
+    if (version !== this.version) throw new FeishuError('CANCELLED')
     return this.create(chatId, image ? 'image' : video ? 'media' : voice ? 'audio' : 'file', { [keyField]: key }, uuid, reply)
   }
   sendCard(chatId: string, card: Record<string, unknown>, uuid: string, reply?: ReplyTarget) {

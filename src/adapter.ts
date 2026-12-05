@@ -26,6 +26,13 @@ import { FeishuError, mediaFailure } from './errors.js'
 import { neutralizeMarkdown } from './markdown.js'
 import { isFeishuPairingText, scopedAccountId, scopedPeer } from './pairing.js'
 type ChatKind = ChannelEvent['chat']['type']
+type GroupQuestionProof = {
+  userId: string
+  at: string
+  quotedMessageId?: string
+  usedContext?: true
+  artifactRequest?: string
+}
 export class FeishuAdapter implements ChannelAdapter {
   private epoch = 0
   private connected = false
@@ -40,7 +47,7 @@ export class FeishuAdapter implements ChannelAdapter {
   private queued = 0
   private connecting: ReturnType<Gateway['start']> | undefined
   private chats = new Map<string, ChatKind>()
-  private replyTargets = new Map<string, { id: string; threadId?: string; groupQuestion?: true }>()
+  private replyTargets = new Map<string, { id: string; threadId?: string; groupQuestion?: GroupQuestionProof }>()
   constructor(
     readonly manifest: ChannelManifest,
     private gateway: Gateway,
@@ -190,6 +197,8 @@ export class FeishuAdapter implements ChannelAdapter {
     if (failed.length)
       event.text += '\n[飞书附件未能同步：' + failed.join('；') + '。请检查应用权限、网络或文件大小后重发。]'
     if (epoch !== this.epoch || !this.options) return
+    const receivedQuestion = this.replyTargets.get(event.messageId)?.groupQuestion
+    if (receivedQuestion && !this.groupQuestionSource(event)) return
     this.confirm(event.chat.id, event.chat.type)
     if (this.replyTargets.size >= 1024 && !this.replyTargets.has(event.messageId))
       this.replyTargets.delete(this.replyTargets.keys().next().value!)
@@ -197,7 +206,10 @@ export class FeishuAdapter implements ChannelAdapter {
     this.replyTargets.set(event.messageId, {
       id,
       ...(threadId ? { threadId } : {}),
-      ...(event.groupQuestion ? { groupQuestion: true } : {}),
+      ...(event.groupQuestion ? { groupQuestion: receivedQuestion ?? {
+        userId: event.sender.userId, at: event.at, quotedMessageId: event.quotedMessageId,
+        artifactRequest: this.groupArtifactRequest(event),
+      } } : {}),
     })
     this.options.onEvent(event)
   }
@@ -297,16 +309,50 @@ export class FeishuAdapter implements ChannelAdapter {
   resolveScope(event: ChannelEvent) {
     return { scope: event.chat.id, isDirectMessage: event.chat.type === 'dm' }
   }
-  async verifyGroupQuestion(event: MessageEvent, signal: AbortSignal): Promise<boolean> {
+  private groupArtifactRequest(event: MessageEvent): string | undefined {
+    if (event.sender.userId === this.peer?.ownerOpenId && /^\/deliver(?:\s|$)/u.test(event.text))
+      return createHash('sha256').update(event.text).digest('hex')
+  }
+  private groupQuestionSource(event: MessageEvent): GroupQuestionProof | undefined {
     const received = this.replyTargets.get(event.messageId)
-    const epoch = this.epoch
+    const source = received?.groupQuestion
     if (
       !this.peer || !this.connected || !this.options?.receiveGroupQuestions ||
-      received?.groupQuestion !== true || received.id !== event.chat.id ||
-      received.threadId !== event.chat.threadId || event.accountId !== this.accountId
-    ) return false
-    const verified = await this.gateway.isInternalGroup(event.chat.id, signal)
+      !source || event.groupQuestion !== true || event.chat.type !== 'group' ||
+      received.id !== event.chat.id || received.threadId !== event.chat.threadId ||
+      event.accountId !== this.accountId || source.userId !== event.sender.userId ||
+      source.at !== event.at || source.quotedMessageId !== event.quotedMessageId ||
+      source.artifactRequest !== this.groupArtifactRequest(event)
+    ) return
+    return source
+  }
+  async verifyGroupQuestion(event: MessageEvent, signal: AbortSignal): Promise<boolean> {
+    const source = this.groupQuestionSource(event)
+    if (!source) return false
+    const epoch = this.epoch
+    const verified = await this.gateway.isInternalGroup(event.chat.id, signal, Boolean(source.artifactRequest))
     return verified && epoch === this.epoch && !signal.aborted
+  }
+  async readGroupQuestionContext(event: MessageEvent, signal: AbortSignal): Promise<string[]> {
+    const source = this.groupQuestionSource(event)
+    if (!source) return []
+    const deadline = AbortSignal.any([signal, this.abort.signal, AbortSignal.timeout(1500)])
+    if (deadline.aborted) return []
+    const result = await new Promise<string[]>((resolve) => {
+      const finish = (texts: string[]) => {
+        deadline.removeEventListener('abort', skip)
+        resolve(texts)
+      }
+      const skip = () => finish([])
+      deadline.addEventListener('abort', skip, { once: true })
+      void this.gateway.readGroupQuestionContext({
+        chatId: event.chat.id, threadId: event.chat.threadId, messageId: event.messageId,
+        quotedMessageId: source.quotedMessageId, at: source.at,
+      }, deadline).then(finish, skip)
+    })
+    if (deadline.aborted || this.groupQuestionSource(event) !== source) return []
+    if (result.length) source.usedContext = true
+    return result
   }
   credentialOf(event: ChannelEvent): ChannelCredential {
     return {
@@ -419,10 +465,12 @@ export class FeishuAdapter implements ChannelAdapter {
     const epoch = this.epoch
     const original = message.replyTo && this.replyTargets.get(message.replyTo.messageId)
     const scopedGroup = this.peer && target.chatId !== this.peer.ownerChatId
+    const artifactReply = Boolean(original?.groupQuestion?.artifactRequest)
     if (
       scopedGroup &&
-      (original?.groupQuestion !== true || target.chatType !== 'group' ||
-        !this.options?.receiveGroupQuestions || message.blocks.some((block) => block.kind !== 'text'))
+      (!original?.groupQuestion || target.chatType !== 'group' ||
+        !this.options?.receiveGroupQuestions || message.blocks.some((block) =>
+          block.kind !== 'text' && !(artifactReply && block.kind === 'file')))
     ) throw new FeishuError('TARGET_UNCONFIRMED')
     const type = this.chats.get(target.chatId) ??
       (target.accountId === this.accountId ? target.chatType : undefined)
@@ -442,7 +490,9 @@ export class FeishuAdapter implements ChannelAdapter {
     } else if (target.threadId !== undefined) {
       throw new FeishuError('TARGET_UNCONFIRMED')
     }
-    if (scopedGroup && !await this.gateway.isInternalGroup(target.chatId, this.abort.signal))
+    const uninterruptedGroup = () =>
+      this.gateway.isInternalGroup(target.chatId, this.abort.signal, artifactReply || original?.groupQuestion?.usedContext)
+    if (scopedGroup && !await uninterruptedGroup())
       throw new FeishuError('TARGET_UNCONFIRMED')
     if (epoch !== this.epoch) throw new FeishuError('CANCELLED')
     if (message.blocks.length !== 1 && message.blocks.some((b) => b.kind === 'surface' || b.kind === 'approval'))
@@ -476,7 +526,13 @@ export class FeishuAdapter implements ChannelAdapter {
         settled()
         const digest = createHash('sha256').update(block.bytes).digest('hex')
         const uuid = uuidOf(JSON.stringify([block.name, block.mime, digest]))
-        last = await this.gateway.sendFile(target.chatId, { ...block, bytes: block.bytes }, uuid, reply)
+        const verifyRecipient = scopedGroup
+          ? async () => {
+              if (!await uninterruptedGroup()) throw new FeishuError('TARGET_UNCONFIRMED')
+              settled()
+            }
+          : undefined
+        last = await this.gateway.sendFile(target.chatId, { ...block, bytes: block.bytes }, uuid, reply, verifyRecipient)
         settled()
         continue
       }

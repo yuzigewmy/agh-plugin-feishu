@@ -58,6 +58,20 @@ describe('managed Feishu provider and adapter', () => {
       expect(await f.adapter.verifyGroupQuestion(accepted, f.stop.signal)).toBe(true)
       await expect(f.adapter.send({ ...target, threadId: 'omt_other' }, message)).rejects.toThrow('TARGET_UNCONFIRMED')
       await expect(f.adapter.send(target, message)).resolves.toMatchObject({ chatId: target.chatId })
+      const file = { kind: 'file' as const, name: 'report.png', mime: 'image/png', bytes: png }
+      await expect(f.adapter.send(target, { ...message, blocks: [file] })).rejects.toThrow('TARGET_UNCONFIRMED')
+      await f.gateway.emit({
+        ...group,
+        message: {
+          ...source, message_id: 'om_deliver',
+          content: JSON.stringify({ text: '@_bot /deliver report.png' }),
+          mentions: [{ key: '@_bot', id: { open_id: 'ou_bot' } }],
+        },
+      })
+      await expect(f.adapter.send(target, {
+        blocks: [file],
+        replyTo: { ...message.replyTo, messageId: 'om_deliver' },
+      })).resolves.toMatchObject({ chatId: target.chatId })
     } finally {
       await f.adapter.disconnect()
     }

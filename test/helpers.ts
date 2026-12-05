@@ -50,6 +50,9 @@ export class FakeGateway implements Gateway {
     signal.throwIfAborted()
     return this.internalGroups.has(chatId)
   }
+  async readGroupQuestionContext() {
+    return []
+  }
   async download(_id: string, media: Media, maxBytes: number) {
     const found = this.downloads.get(media.key)
     if (found instanceof Error) throw found

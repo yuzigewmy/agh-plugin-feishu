@@ -24,13 +24,20 @@ class PairingGateway extends FakeGateway {
   appCreator = vi.fn(async () => 'ou_creator')
 }
 
-function pairing(options: { scanner?: string; lark?: boolean; gateway?: PairingGateway; expireIn?: number } = {}) {
+function pairing(options: {
+  scanner?: string
+  lark?: boolean
+  gateway?: PairingGateway
+  expireIn?: number
+  beginPrivateMessageWait?: () => number
+} = {}) {
   const gateway = options.gateway ?? new PairingGateway()
   const signal = new AbortController().signal
   const start = vi.spyOn(gateway, 'startPairing')
   const log = { info() {}, warn: vi.fn(), error() {} }
   const flow = beginFeishuPairing(signal, log, {
     gateway: () => gateway,
+    ...(options.beginPrivateMessageWait ? { beginPrivateMessageWait: options.beginPrivateMessageWait } : {}),
     async register(request) {
       request.onQRCodeReady({ ...qrInfo, expireIn: options.expireIn ?? qrInfo.expireIn })
       if (options.lark) request.onStatusChange?.({ status: 'domain_switched' })
@@ -274,6 +281,32 @@ it('expires a pending private message and retires its socket', async () => {
       stage: 'waiting-for-private-message', reason: 'expired', ignoredMessages: 0,
     })
   } finally {
+    await f.flow.cancel?.()
+    vi.useRealTimers()
+  }
+})
+
+it('uses the Host private-message deadline after QR authorization', async () => {
+  vi.useFakeTimers()
+  const gateway = new PairingGateway()
+  let publish!: (bot: { botId: string; botName: string }) => void
+  gateway.pairingBot.mockReturnValueOnce(new Promise((resolve) => { publish = resolve }))
+  const beginPrivateMessageWait = vi.fn(() => Date.now() + 300_000)
+  const f = pairing({ scanner: 'ou_user', expireIn: 1, gateway, beginPrivateMessageWait })
+  try {
+    await f.expectQr()
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(await f.next()).toMatchObject({ state: 'scanned' })
+    expect(beginPrivateMessageWait).not.toHaveBeenCalled()
+    publish({ botId: 'ou_bot', botName: 'Test bot' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(beginPrivateMessageWait).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(299_999)
+    expect(await f.next()).toMatchObject({ state: 'scanned', hint: expect.stringContaining(waitForMessageHint) })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await f.next()).toMatchObject({ state: 'expired' })
+  } finally {
+    publish({ botId: 'ou_bot', botName: 'Test bot' })
     await f.flow.cancel?.()
     vi.useRealTimers()
   }

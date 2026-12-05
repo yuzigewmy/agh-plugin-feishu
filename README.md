@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 ![Feishu](assets/feishu.png)
 
-`@agnes/channel-feishu` **0.1.10**. Feishu and Lark WebSocket channel using the AGH channel bridge.
+`@agnes/channel-feishu` **0.1.11**. Feishu and Lark WebSocket channel using the AGH channel bridge.
 
 ## Requirements
 
@@ -27,6 +27,8 @@ On an AGH build with bot onboarding in **Channels**, choose **Feishu → Bind bo
 Open the bot shown in the setup prompt and send an ordinary private text message to finish binding. Use the account that scanned the QR code. If Feishu omits the scanner's identity, the app's verified creator sends the message instead. That fallback uses the app's **Manage app resources** permission. Compatible Harness builds open the new conversation and use that first text as the first task. The **Enter conversation** link remains available in Channels. Send attachments after binding.
 
 On a compatible Harness, add the bound bot to an internal group and mention it with a text question. The bot replies to the source message or topic. Existing apps must grant `im:message.group_at_msg:readonly` and `im:chat:read` and publish the change for group questions to work.
+
+The app can use recent public group or topic text when it has the approved group history and message read permissions. The binding owner can mention the bot with `/deliver` and one full AGH deliverable filename per line to send those registered originals to the group. Restricted groups prevent sharing files from the private conversation.
 
 Existing administrator-configured applications can continue using the public AGH extension APIs with saved App ID and App Secret, the correct Feishu/Lark region and a published app with long-connection messaging enabled. The host owns authorization, credentials, session routing and lifecycle. See the [Chinese guide](README.zh-CN.md) for platform setup, attachments and supported features.
 

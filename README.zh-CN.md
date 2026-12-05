@@ -13,7 +13,7 @@ agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
 发行提交包含完整 `dist/` 和图标，不需要用户构建或安装依赖。最低 AGH 合同版本为 0.1.0，且必须支持统一渠道桥和 Extension API ^5.26.0。
 
 
-`@agnes/channel-feishu` 0.1.10，独立的平台适配器，需包含统一渠道桥、Extension API 5.26.0 的 AGH。通过官方 Node SDK 1.76.0 长连接接收消息，不需要公网入站端口。支持飞书，平台区域可选国际版 Lark。安装不会自动连接账号。
+`@agnes/channel-feishu` 0.1.11，独立的平台适配器，需包含统一渠道桥、Extension API 5.26.0 的 AGH。通过官方 Node SDK 1.76.0 长连接接收消息，不需要公网入站端口。支持飞书，平台区域可选国际版 Lark。安装不会自动连接账号。
 
 ## 安装
 
@@ -29,6 +29,8 @@ agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#v0.1.5
 4. 绑定后的机器人同步已核验的私聊。配套的新 Harness 会把完成新绑定的首条普通文本作为任务。请在绑定完成后发送附件。
 
 配套 Harness 支持在同租户群里 @ 已绑定的机器人问文字问题，回复会落在原消息或原话题。已有应用要开通 `im:message.group_at_msg:readonly` 和 `im:chat:read`，并发布更新。
+
+应用取得群历史及消息读取权限后，问答可以参考同一群或话题的近期公开文本。绑定人可在群里 @ 机器人发送 `/deliver`，每行指定一个完整文件名，把本人 AGH 私聊会话中已登记的原件发送到原群或原话题。受限群禁止分享私聊产物。
 
 ## 已有手工配置的飞书应用
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11
+
+- Start a fresh private-message wait after Feishu or Lark publishes the bot, with the deadline owned by a compatible Harness.
+- Use up to ten prior public texts from the same group or topic when the app has the required history permission. Recheck the group's restrictions before posting a context-based answer.
+- Allow only the verified binding owner to request an explicit `/deliver` attachment reply. Recheck group permission after each attachment upload before sending its message.
+
 ## 0.1.10
 
 - Support the Harness isolated group-question lane for verified Feishu and Lark bot mentions, with internal group checks and native replies to the original message or topic.

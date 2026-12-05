@@ -3,6 +3,13 @@ export type Credentials = { appId: string; appSecret: string }
 export type Media = { key: string; kind: 'image' | 'file'; name: string; mime: string }
 export type OutboundFile = { name: string; mime: string; bytes: Uint8Array }
 export type ReplyTarget = { messageId: string; inThread: boolean }
+export type GroupQuestionContextSource = {
+  chatId: string
+  threadId?: string
+  messageId: string
+  quotedMessageId?: string
+  at: string
+}
 export interface Gateway {
   readonly ready: boolean
   start(
@@ -14,10 +21,11 @@ export interface Gateway {
     onInvalidAppSecret?: () => void,
   ): Promise<{ botId: string; botName?: string }>
   stop(): Promise<void>
-  isInternalGroup(chatId: string, signal: AbortSignal): Promise<boolean>
+  isInternalGroup(chatId: string, signal: AbortSignal, requireUnrestricted?: boolean): Promise<boolean>
+  readGroupQuestionContext(source: GroupQuestionContextSource, signal: AbortSignal): Promise<string[]>
   download(messageId: string, media: Media, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string }>
   send(chatId: string, markdown: string, uuid: string, reply?: ReplyTarget): Promise<string>
-  sendFile(chatId: string, file: OutboundFile, uuid: string, reply?: ReplyTarget): Promise<string>
+  sendFile(chatId: string, file: OutboundFile, uuid: string, reply?: ReplyTarget, beforePost?: () => Promise<void>): Promise<string>
   sendCard(chatId: string, card: Record<string, unknown>, uuid: string, reply?: ReplyTarget): Promise<string>
   updateText(messageId: string, markdown: string): Promise<void>
   updateCard(messageId: string, card: Record<string, unknown>): Promise<void>

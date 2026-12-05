@@ -1,5 +1,6 @@
 import { queuedMessageHandler, sdkHandlers } from '../src/sdk-socket.js'
 import { describe, it, expect, vi } from 'vitest'
+import type { MessageEvent } from '@agnes/plugin-runtime/channel-contract'
 import { FeishuAdapter } from '../src/adapter.js'
 import { feishuProvider } from '../src/index.js'
 import { RealGateway } from '../src/gateway.js'
@@ -19,6 +20,10 @@ function fixture(
     creatorVersion?: string
     uploadError?: boolean
     beforeUploadResult?: () => Promise<void>
+    externalGroup?: boolean
+    restrictedGroup?: boolean
+    groupHistory?: unknown[]
+    historyDenied?: boolean
   } = {},
 ) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -48,6 +53,15 @@ function fixture(
         : { code: 0, tenant_access_token: 'synthetic-token', expire: 7200 })
     if (url.endsWith('/bot/v3/info'))
       return Response.json({ code: 0, bot: { open_id: 'ou_bot', activate_status: options.botStatus ?? 2 } })
+    if (url.includes('/im/v1/chats/')) return Response.json({ code: 0, data: {
+      external: options.externalGroup ?? false,
+      chat_mode: 'group',
+      chat_status: 'normal',
+      restricted_mode_setting: { status: options.restrictedGroup ?? false },
+    } })
+    if (url.includes('/im/v1/messages?') && init?.method === 'GET') return Response.json(options.historyDenied
+      ? { code: 99991672 }
+      : { code: 0, data: { items: options.groupHistory, has_more: true, page_token: 'ignore' } })
     if (url.includes('/application/v6/applications/'))
       return Response.json({
         code: 0,
@@ -102,11 +116,15 @@ function fixture(
     )
   const adapter = new FeishuAdapter(feishuProvider.manifest, gateway, options.domain)
   const peer = { ownerOpenId: 'ou_user', ownerChatId: 'oc_chat', region: options.domain ?? 'feishu' } as const
-  const connect = (scoped = true) => adapter.connect({
+  const events: MessageEvent[] = []
+  const connect = (scoped = true, receiveGroupQuestions = false) => adapter.connect({
     credentials: { appId: 'cli_synthetic', appSecret: 'synthetic', ...(scoped ? peer : {}) },
     signal: stop.signal,
     log: { info() {}, warn() {}, error() {} },
-    onEvent() {},
+    receiveGroupQuestions,
+    onEvent(event) {
+      if (event.kind === 'message') events.push(event)
+    },
   })
   return {
     adapter,
@@ -114,6 +132,7 @@ function fixture(
     target: { chatId: peer.ownerChatId, accountId: scopedAccountId('cli_synthetic', peer), deliveryKey: 'delivery' },
     gateway,
     cards,
+    events,
     receive: (raw: unknown) => messageCallback!(raw),
     click: (raw: unknown) => cardCallback?.(raw),
     stop,
@@ -126,6 +145,139 @@ function fixture(
   }
 }
 describe('Feishu HTTP and official WS lifecycle boundary', () => {
+  it('does not post the uploaded attachment when the group stops permitting delivery', async () => {
+    const f = fixture()
+    try {
+      await f.start()
+      await expect(f.gateway.sendFile(
+        'oc_group', { name: 'report.png', mime: 'image/png', bytes: png }, 'delivery',
+        { messageId: 'om_question', inThread: true },
+        async () => { throw new Error('Group authorization changed') },
+      )).rejects.toThrow('Group authorization changed')
+      expect(f.calls.some(({ url }) => url.endsWith('/im/v1/images'))).toBe(true)
+      expect(f.calls.some(({ url }) => url.endsWith('/reply'))).toBe(false)
+    } finally {
+      await f.gateway.stop()
+    }
+  })
+
+  it.each([undefined, 'omt_scope'])('reads at most ten prior verified public texts in the exact chat or topic (%s)', async (thread) => {
+    const time = 1760000000000
+    const row = (id: string, text: string, offset = 1) => ({
+      message_id: id, chat_id: 'oc_group', ...(thread ? { thread_id: thread } : {}),
+      create_time: String(time - offset), msg_type: 'text', deleted: false, body: { content: JSON.stringify({ text }) },
+    })
+    const f = fixture({ groupHistory: [
+      row('om_request', 'current query'),
+      row('om_quote', 'quoted text'),
+      { ...row('om_other_chat', 'other chat'), chat_id: 'oc_other' },
+      { ...row('om_cross_thread', 'other topic'), thread_id: 'omt_other' },
+      { ...row('om_recalled', 'recalled text'), deleted: true },
+      { ...row('om_image', 'attachment'), msg_type: 'image' },
+      row('om_future', 'future', -1),
+      row('om_same_time', 'same time', 0),
+      row('om_recent', 'a'.repeat(501)),
+      row('om_recent', 'duplicate result'),
+      ...Array.from({ length: 13 }, (_, index) => row('om_valid_' + index, 'background ' + index, index + 2)),
+    ] })
+    await f.connect(true, true)
+    try {
+      const original = payload('text', { text: '@_bot question' }, true)
+      await f.receive({ ...original, message: {
+        ...original.message, chat_id: 'oc_group', message_id: 'om_request', parent_id: 'om_quote',
+        ...(thread ? { thread_id: thread } : {}), mentions: [{ key: '@_bot', id: { open_id: 'ou_bot' } }],
+      } })
+      const [event] = f.events
+      const denied = [
+        { ...event, sender: { ...event!.sender, userId: 'ou_other' } },
+        { ...event, at: new Date(time + 10_000).toISOString() },
+        { ...event, chat: { ...event!.chat, threadId: 'omt_other' } },
+      ] as MessageEvent[]
+      for (const invalid of denied) expect(await f.adapter.readGroupQuestionContext(invalid, f.stop.signal)).toEqual([])
+      expect(f.calls.filter(({ url }) => url.includes('/im/v1/messages?'))).toEqual([])
+      expect(await f.adapter.readGroupQuestionContext(event!, f.stop.signal)).toEqual([
+        ...Array.from({ length: 9 }, (_, index) => 'background ' + (8 - index)), 'a'.repeat(500),
+      ])
+      const reads = f.calls.filter(({ url }) => url.includes('/im/v1/messages?'))
+      expect(reads).toHaveLength(1)
+      const query = new URL(reads[0]!.url)
+      expect(query.origin).toBe('https://open.feishu.cn')
+      expect(Object.fromEntries(query.searchParams)).toEqual({
+        container_id_type: thread ? 'thread' : 'chat', container_id: thread ?? 'oc_group',
+        sort_type: 'ByCreateTimeDesc', page_size: '30',
+        ...(thread ? {} : { end_time: String(time / 1000) }),
+      })
+      expect(new Headers(reads[0]!.init.headers).get('authorization')).toBe('Bearer synthetic-token')
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it('withholds a context-derived reply when group restrictions changed and preserves a current-only reply', async () => {
+    const options = { externalGroup: false, restrictedGroup: false, historyDenied: true, groupHistory: [{
+      message_id: 'om_background', chat_id: 'oc_group', create_time: '1759999999999',
+      msg_type: 'text', body: { content: '{"text":"context"}' },
+    }] }
+    const f = fixture(options)
+    await f.connect(true, true)
+    try {
+      const original = payload('text', { text: '@_bot question' }, true)
+      const receive = (messageId: string) => f.receive({ ...original, message: {
+        ...original.message, chat_id: 'oc_group', message_id: messageId, mentions: [{ key: '@_bot', id: { open_id: 'ou_bot' } }],
+      } })
+      await receive('om_request')
+      const [event] = f.events
+      expect(await f.adapter.readGroupQuestionContext(event!, f.stop.signal)).toEqual([])
+      options.historyDenied = false
+      options.externalGroup = true
+      const deniedReads = f.calls.filter(({ url }) => url.includes('/im/v1/messages?')).length
+      expect(await f.adapter.readGroupQuestionContext(event!, f.stop.signal)).toEqual([])
+      expect(f.calls.filter(({ url }) => url.includes('/im/v1/messages?'))).toHaveLength(deniedReads)
+      options.externalGroup = false
+      expect(await f.adapter.readGroupQuestionContext(event!, f.stop.signal)).toEqual(['context'])
+      await receive('om_request')
+      options.restrictedGroup = true
+      const target = { ...f.target, chatType: 'group' as const, chatId: 'oc_group' }
+      const response = (messageId: string) => ({
+        replyTo: { chatId: target.chatId, messageId }, blocks: [{ kind: 'text' as const, markdown: 'answer' }],
+      })
+      await expect(f.adapter.send(target, response('om_request'))).rejects.toThrow('TARGET_UNCONFIRMED')
+      const reads = f.calls.filter(({ url }) => url.includes('/im/v1/messages?')).length
+      await receive('om_no_context')
+      expect(await f.adapter.readGroupQuestionContext(f.events.at(-1)!, f.stop.signal)).toEqual([])
+      expect(f.calls.filter(({ url }) => url.includes('/im/v1/messages?'))).toHaveLength(reads)
+      await expect(f.adapter.send(target, response('om_no_context'))).resolves.toMatchObject({ messageId: 'om_sent' })
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it('does not mark a question with background returned after context cancellation', async () => {
+    const f = fixture({ restrictedGroup: true })
+    await f.connect(true, true)
+    try {
+      const original = payload('text', { text: '@_bot question' }, true)
+      await f.receive({ ...original, message: {
+        ...original.message, chat_id: 'oc_group', mentions: [{ key: '@_bot', id: { open_id: 'ou_bot' } }],
+      } })
+      let resolveLate!: (texts: string[]) => void
+      const platform = new Promise<string[]>((resolve) => { resolveLate = resolve })
+      vi.spyOn(f.gateway, 'readGroupQuestionContext').mockReturnValueOnce(platform)
+      const abort = new AbortController()
+      const context = f.adapter.readGroupQuestionContext(f.events[0]!, abort.signal)
+      abort.abort()
+      await expect(context).resolves.toEqual([])
+      resolveLate(['late permanent context'])
+      await platform
+      await expect(f.adapter.send({ ...f.target, chatType: 'group', chatId: 'oc_group' }, {
+        replyTo: { chatId: 'oc_group', messageId: original.message.message_id },
+        blocks: [{ kind: 'text', markdown: 'current-only answer' }],
+      })).resolves.toMatchObject({ messageId: 'om_sent' })
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
   it('opens the setup socket before looking up an active bot', async () => {
     const options = { botStatus: 1 }
     const f = fixture(options)
