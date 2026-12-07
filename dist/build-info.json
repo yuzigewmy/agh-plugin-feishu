@@ -4,7 +4,6 @@
   "bridge": "host-owned",
   "sdk": "@larksuiteoapi/node-sdk@1.76.0",
   "bundled": [
-    "@agnes/channel-feishu",
     "@larksuiteoapi/node-sdk",
     "@protobufjs/aspromise",
     "@protobufjs/base64",
@@ -12,6 +11,7 @@
     "@protobufjs/float",
     "@protobufjs/pool",
     "@protobufjs/utf8",
+    "@yuzigewmy/channel-feishu",
     "agent-base",
     "asynckit",
     "axios",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.13
+
+- Publish under the `@yuzigewmy` package scope and authorize the
+  repository owner to submit this release to the AGH market.
+
 ## 0.1.12
 
 - Update the bundled WebSocket dependency to `ws` 8.23.0 to address CVE-2026-140009.

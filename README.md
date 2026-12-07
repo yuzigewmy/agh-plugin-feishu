@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 ![Feishu](assets/feishu.png)
 
-`@agnes/channel-feishu` **0.1.12**. Feishu and Lark WebSocket channel using the AGH channel bridge.
+`@yuzigewmy/channel-feishu` **0.1.13**. Feishu and Lark WebSocket channel using the AGH channel bridge.
 
 ## Requirements
 
