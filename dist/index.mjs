@@ -19718,9 +19718,29 @@ function normalize(input, appId, botId) {
   const envelope = record(input), data = record(envelope.event ?? envelope);
   const sender = record(data.sender);
   if (sender.sender_type !== "user") return null;
-  const who = record(sender.sender_id), message = record(data.message);
+  const message = record(data.message);
   if (message.chat_type !== "p2p" && message.chat_type !== "group") return null;
-  const id = required(message.message_id, 512), chat = required(message.chat_id), user = required(who.open_id);
+  const userId = required(record(sender.sender_id).open_id);
+  return normalizeMessage(message, { userId, raw: {} }, appId, botId);
+}
+function normalizeHistoryMessage(item, accountId, botId) {
+  const sender = {
+    userId: required(item.sender?.id),
+    ...item.sender?.sender_type === "app" ? { kind: "bot" } : {},
+    raw: {}
+  };
+  const { event, media } = normalizeMessage({
+    ...item,
+    chat_type: "group",
+    message_type: item.msg_type,
+    content: item.body?.content ?? "{}",
+    mentions: item.mentions?.map(({ key, id, id_type }) => ({ key, id: { open_id: id_type === "open_id" ? id : void 0 } }))
+  }, sender, accountId, botId);
+  event.attachments = media.map(({ name, mime }) => ({ name, mime }));
+  return event;
+}
+function normalizeMessage(message, sender, accountId, botId) {
+  const id = required(message.message_id, 512), chat = required(message.chat_id);
   const raw = message.content;
   const content = typeof raw === "string" ? raw.length <= 262144 ? record(JSON.parse(raw)) : (() => {
     throw new Error("Content too large");
@@ -19802,10 +19822,10 @@ function normalize(input, appId, botId) {
       kind: "message",
       eventId: id,
       messageId: id,
-      accountId: appId,
+      accountId,
       at: new Date(time).toISOString(),
       chat: { id: chat, type: message.chat_type === "p2p" ? "dm" : "group", ...threadId ? { threadId } : {} },
-      sender: { userId: user, raw: {} },
+      sender,
       text: strip(texts.join("\n")).trim(),
       attachments: [],
       mentions: { bot: botMentions.length > 0, replyToBot: false, quoteBot: false },
@@ -28245,36 +28265,56 @@ var RealGateway = class {
   async readGroupQuestionContext(source, signal) {
     const end = Date.parse(source.at);
     if (!Number.isFinite(end) || !await this.isInternalGroup(source.chatId, signal, true)) return [];
-    const query = new URLSearchParams({
-      container_id_type: source.threadId ? "thread" : "chat",
-      container_id: source.threadId ?? source.chatId,
-      page_size: String(groupContextPageSize),
-      sort_type: "ByCreateTimeDesc",
-      ...source.threadId ? {} : { end_time: String(Math.ceil(end / 1e3)) }
-    });
-    const result = await this.json("/open-apis/im/v1/messages?" + query, "GET", void 0, true, signal);
-    const items = result.data?.items;
-    if (!Array.isArray(items)) return [];
     const seen = /* @__PURE__ */ new Set([source.messageId, source.quotedMessageId]);
+    const cursors = /* @__PURE__ */ new Set();
     const texts = [];
-    for (const item of items.slice(0, groupContextPageSize)) {
-      if (!item || typeof item.message_id !== "string" || !item.message_id || seen.has(item.message_id) || item.chat_id !== source.chatId || (item.thread_id || void 0) !== source.threadId || item.deleted !== void 0 && item.deleted !== false || item.msg_type !== "text") continue;
-      const created = Number(item.create_time);
-      if (!Number.isSafeInteger(created) || created <= 0 || created >= end || typeof item.body?.content !== "string") continue;
-      let content;
-      try {
-        content = JSON.parse(item.body.content);
-      } catch {
-        continue;
+    let cursor;
+    do {
+      const page = await this.listMessagePage({
+        chatId: source.chatId,
+        threadId: source.threadId,
+        order: "desc",
+        pageSize: groupContextPageSize,
+        end: Math.ceil(end / 1e3),
+        cursor
+      }, signal);
+      for (const item of page.items) {
+        if (!item || typeof item.message_id !== "string" || !item.message_id || seen.has(item.message_id) || item.chat_id !== source.chatId || (item.thread_id || void 0) !== source.threadId || item.deleted !== void 0 && item.deleted !== false || item.msg_type !== "text") continue;
+        const created = Number(item.create_time);
+        if (!Number.isSafeInteger(created) || created <= 0 || created >= end || typeof item.body?.content !== "string") continue;
+        let content;
+        try {
+          content = JSON.parse(item.body.content);
+        } catch {
+          continue;
+        }
+        if (typeof content?.text !== "string") continue;
+        const text = content.text.trim().slice(0, 500);
+        if (!text) continue;
+        seen.add(item.message_id);
+        texts.push(text);
+        if (texts.length >= 10) return texts.reverse();
       }
-      if (typeof content?.text !== "string") continue;
-      const text = content.text.trim().slice(0, 500);
-      if (!text) continue;
-      seen.add(item.message_id);
-      texts.push(text);
-      if (texts.length >= 10) break;
-    }
+      cursor = page.cursor;
+      if (!cursor || cursors.has(cursor)) break;
+      cursors.add(cursor);
+    } while (!signal.aborted);
     return texts.reverse();
+  }
+  async listMessagePage({ chatId, threadId, order, pageSize, start, end, cursor }, signal) {
+    const query = new URLSearchParams({
+      container_id_type: threadId ? "thread" : "chat",
+      container_id: threadId ?? chatId,
+      page_size: String(pageSize),
+      sort_type: order === "asc" ? "ByCreateTimeAsc" : "ByCreateTimeDesc"
+    });
+    if (!threadId && start !== void 0) query.set("start_time", String(start));
+    if (!threadId && end !== void 0) query.set("end_time", String(end));
+    if (cursor) query.set("page_token", cursor);
+    const result = await this.json("/open-apis/im/v1/messages?" + query, "GET", void 0, true, signal);
+    const data = result.data;
+    if (!data || data.has_more && !data.page_token) throw new FeishuError("RESPONSE");
+    return { items: data.items ?? [], ...data.has_more ? { cursor: data.page_token } : {} };
   }
   async appCreator() {
     const appId = this.credentials?.appId;
@@ -28984,10 +29024,8 @@ var FeishuAdapter = class {
     const receivedQuestion = this.replyTargets.get(event.messageId)?.groupQuestion;
     if (receivedQuestion && !this.groupQuestionSource(event)) return;
     this.confirm(event.chat.id, event.chat.type);
-    if (this.replyTargets.size >= 1024 && !this.replyTargets.has(event.messageId))
-      this.replyTargets.delete(this.replyTargets.keys().next().value);
     const { id, threadId } = event.chat;
-    this.replyTargets.set(event.messageId, {
+    this.rememberReplyTarget(event.messageId, {
       id,
       ...threadId ? { threadId } : {},
       ...event.groupQuestion ? { groupQuestion: receivedQuestion ?? {
@@ -28998,6 +29036,11 @@ var FeishuAdapter = class {
       } } : {}
     });
     this.options.onEvent(event);
+  }
+  rememberReplyTarget(messageId, target) {
+    if (this.replyTargets.size >= 1024 && !this.replyTargets.has(messageId))
+      this.replyTargets.delete(this.replyTargets.keys().next().value);
+    this.replyTargets.set(messageId, target);
   }
   confirm(chatId, type) {
     if (this.chats.size >= 1024 && !this.chats.has(chatId)) this.chats.delete(this.chats.keys().next().value);
@@ -29025,7 +29068,7 @@ var FeishuAdapter = class {
       return;
     }
     this.confirm(click.chatId, type);
-    this.options.onEvent({
+    const event = {
       kind: "cardAction",
       eventId: click.eventId,
       accountId: this.accountId,
@@ -29035,7 +29078,10 @@ var FeishuAdapter = class {
       cardBizId: click.messageId,
       value: click.value,
       ...click.formValues ? { formValues: click.formValues } : {}
-    });
+    };
+    if (this.onApprovalAction(event) && !this.replyTargets.has(click.messageId))
+      this.rememberReplyTarget(click.messageId, { id: click.chatId });
+    this.options.onEvent(event);
   }
   async listChats() {
     return {
@@ -29046,6 +29092,32 @@ var FeishuAdapter = class {
         ...this.botName ? { name: this.botName } : {}
       }] : []
     };
+  }
+  async listHistory(chatId, { start, end, cursor }) {
+    const startMs = Date.parse(start), endMs = Date.parse(end);
+    return this.readGroupPage({
+      chatId,
+      order: "asc",
+      pageSize: 50,
+      cursor,
+      start: Math.floor(startMs / 1e3),
+      end: Math.floor(endMs / 1e3) + 1
+    }, startMs, endMs);
+  }
+  async listThread(chatId, threadId, opts) {
+    return this.readGroupPage({ chatId, threadId, ...opts });
+  }
+  async readGroupPage(query, startMs = -Infinity, endMs = Infinity) {
+    const signal = this.abort.signal;
+    if (!this.connected || !this.gateway.ready || this.peer || this.chats.get(query.chatId) !== "group" || !await this.gateway.isInternalGroup(query.chatId, signal, true))
+      throw new FeishuError("TARGET_UNCONFIRMED");
+    const page = await this.gateway.listMessagePage(query, signal);
+    signal.throwIfAborted();
+    const events = page.items.filter((item) => {
+      const at = Number(item.create_time);
+      return item.chat_id === query.chatId && (!query.threadId || item.thread_id === query.threadId) && !item.deleted && at >= startMs && at <= endMs;
+    }).map((item) => normalizeHistoryMessage(item, this.accountId, this.botId));
+    return { events, ...page.cursor ? { cursor: page.cursor } : {} };
   }
   toSession(event, context) {
     if (event.kind !== "message") return null;
@@ -29135,7 +29207,7 @@ var FeishuAdapter = class {
     };
   }
   capabilities() {
-    return { ...this.manifest.capabilities, read: { chats: true } };
+    return { ...this.manifest.capabilities, read: { chats: true, ...!this.peer ? { history: true, threads: true } : {} } };
   }
   render(node, _context) {
     if (node.kind === "assistant") return { blocks: [{ kind: "text", markdown: node.text }] };

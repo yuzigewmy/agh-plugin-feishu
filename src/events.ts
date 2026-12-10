@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { MessageEvent } from '@agnes/plugin-runtime/channel-contract'
-import type { Media } from './contracts.js'
+import type { HistoryMessage, Media } from './contracts.js'
 export const MAX_MEDIA_BYTES = 20 * 1024 * 1024
 export const MAX_MEDIA_COUNT = 50
 export function record(value: unknown): Record<string, unknown> {
@@ -43,12 +43,31 @@ export function normalize(input: unknown, appId: string, botId: string): Incomin
     data = record(envelope.event ?? envelope)
   const sender = record(data.sender)
   if (sender.sender_type !== 'user') return null
-  const who = record(sender.sender_id),
-    message = record(data.message)
+  const message = record(data.message)
   if (message.chat_type !== 'p2p' && message.chat_type !== 'group') return null
+  const userId = required(record(sender.sender_id).open_id)
+  return normalizeMessage(message, { userId, raw: {} }, appId, botId)
+}
+export function normalizeHistoryMessage(item: HistoryMessage, accountId: string, botId: string): MessageEvent {
+  const sender: MessageEvent['sender'] = {
+    userId: required(item.sender?.id),
+    ...(item.sender?.sender_type === 'app' ? { kind: 'bot' as const } : {}),
+    raw: {},
+  }
+  const { event, media } = normalizeMessage({
+    ...item,
+    chat_type: 'group',
+    message_type: item.msg_type,
+    content: item.body?.content ?? '{}',
+    mentions: item.mentions?.map(({ key, id, id_type }) =>
+      ({ key, id: { open_id: id_type === 'open_id' ? id : undefined } })),
+  }, sender, accountId, botId)
+  event.attachments = media.map(({ name, mime }) => ({ name, mime }))
+  return event
+}
+function normalizeMessage(message: Record<string, unknown>, sender: MessageEvent['sender'], accountId: string, botId: string): Incoming {
   const id = required(message.message_id, 512),
-    chat = required(message.chat_id),
-    user = required(who.open_id)
+    chat = required(message.chat_id)
   const raw = message.content
   const content =
     typeof raw === 'string'
@@ -144,10 +163,10 @@ export function normalize(input: unknown, appId: string, botId: string): Incomin
       kind: 'message',
       eventId: id,
       messageId: id,
-      accountId: appId,
+      accountId,
       at: new Date(time).toISOString(),
       chat: { id: chat, type: message.chat_type === 'p2p' ? 'dm' : 'group', ...(threadId ? { threadId } : {}) },
-      sender: { userId: user, raw: {} },
+      sender,
       text: strip(texts.join('\n')).trim(),
       attachments: [],
       mentions: { bot: botMentions.length > 0, replyToBot: false, quoteBot: false },
