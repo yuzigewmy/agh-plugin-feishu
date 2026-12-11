@@ -32,6 +32,8 @@ The app can use recent public group or topic text when it has the approved group
 
 Existing administrator-configured applications can continue using the public AGH extension APIs with saved App ID and App Secret, the correct Feishu/Lark region and a published app with long-connection messaging enabled. The host owns authorization, credentials, session routing and lifecycle. See the [Chinese guide](README.zh-CN.md) for platform setup, attachments and supported features.
 
+An administrator-configured app with group history permissions can page through a verified internal group's messages or a specific topic once the AGH group attachment allows history reads. Group history returns ordinary messages and topic roots. Read a specific topic to retrieve its replies.
+
 AGH conversation attachments with available bytes are delivered to the bound chat as native images, MP4 videos, Opus voice messages or downloadable files. Media upload requires the app's existing `im:resource` permission. For attachments whose bytes AGH cannot provide, the chat shows a prompt to open the file in AGH.
 
 ## Development

@@ -3,6 +3,7 @@ import type {
   ChannelAdapter,
   ChannelManifest,
   ChannelEvent,
+  CardActionEvent,
   MessageEvent,
   ConnectOptions,
   InboundIntent,
@@ -20,8 +21,8 @@ import type {
 } from '@agnes/plugin-runtime/channel-contract'
 import { sessionKeyFor } from '@agnes/plugin-runtime/channel-contract'
 import type { ContentBlock, UINode } from '@agnes/protocol'
-import type { Domain, Gateway, ReplyTarget } from './contracts.js'
-import { MAX_MEDIA_BYTES, MAX_MEDIA_COUNT, normalize, normalizeCardAction, segment } from './events.js'
+import type { Domain, Gateway, HistoryQuery, ReplyTarget } from './contracts.js'
+import { MAX_MEDIA_BYTES, MAX_MEDIA_COUNT, normalize, normalizeCardAction, normalizeHistoryMessage, segment } from './events.js'
 import { FeishuError, mediaFailure } from './errors.js'
 import { neutralizeMarkdown } from './markdown.js'
 import { isFeishuPairingText, scopedAccountId, scopedPeer } from './pairing.js'
@@ -200,10 +201,8 @@ export class FeishuAdapter implements ChannelAdapter {
     const receivedQuestion = this.replyTargets.get(event.messageId)?.groupQuestion
     if (receivedQuestion && !this.groupQuestionSource(event)) return
     this.confirm(event.chat.id, event.chat.type)
-    if (this.replyTargets.size >= 1024 && !this.replyTargets.has(event.messageId))
-      this.replyTargets.delete(this.replyTargets.keys().next().value!)
     const { id, threadId } = event.chat
-    this.replyTargets.set(event.messageId, {
+    this.rememberReplyTarget(event.messageId, {
       id,
       ...(threadId ? { threadId } : {}),
       ...(event.groupQuestion ? { groupQuestion: receivedQuestion ?? {
@@ -212,6 +211,11 @@ export class FeishuAdapter implements ChannelAdapter {
       } } : {}),
     })
     this.options.onEvent(event)
+  }
+  private rememberReplyTarget(messageId: string, target: { id: string; threadId?: string; groupQuestion?: GroupQuestionProof }) {
+    if (this.replyTargets.size >= 1024 && !this.replyTargets.has(messageId))
+      this.replyTargets.delete(this.replyTargets.keys().next().value!)
+    this.replyTargets.set(messageId, target)
   }
   private confirm(chatId: string, type: ChatKind) {
     if (this.chats.size >= 1024 && !this.chats.has(chatId)) this.chats.delete(this.chats.keys().next().value!)
@@ -240,7 +244,7 @@ export class FeishuAdapter implements ChannelAdapter {
       return
     }
     this.confirm(click.chatId, type)
-    this.options.onEvent({
+    const event: CardActionEvent = {
       kind: 'cardAction',
       eventId: click.eventId,
       accountId: this.accountId,
@@ -250,7 +254,10 @@ export class FeishuAdapter implements ChannelAdapter {
       cardBizId: click.messageId,
       value: click.value,
       ...(click.formValues ? { formValues: click.formValues } : {}),
-    })
+    }
+    if (this.onApprovalAction(event) && !this.replyTargets.has(click.messageId))
+      this.rememberReplyTarget(click.messageId, { id: click.chatId })
+    this.options.onEvent(event)
   }
   async listChats() {
     return {
@@ -263,6 +270,30 @@ export class FeishuAdapter implements ChannelAdapter {
           }]
         : [],
     }
+  }
+  async listHistory(chatId: string, { start, end, cursor }: { start: string; end: string; cursor?: string }) {
+    const startMs = Date.parse(start), endMs = Date.parse(end)
+    return this.readGroupPage({
+      chatId, order: 'asc', pageSize: 50, cursor,
+      start: Math.floor(startMs / 1000), end: Math.floor(endMs / 1000) + 1,
+    }, startMs, endMs)
+  }
+  async listThread(chatId: string, threadId: string, opts: { cursor?: string; order: 'asc' | 'desc'; pageSize: number }) {
+    return this.readGroupPage({ chatId, threadId, ...opts })
+  }
+  private async readGroupPage(query: HistoryQuery, startMs = -Infinity, endMs = Infinity) {
+    const signal = this.abort.signal
+    if (!this.connected || !this.gateway.ready || this.peer || this.chats.get(query.chatId) !== 'group' ||
+      !await this.gateway.isInternalGroup(query.chatId, signal, true))
+      throw new FeishuError('TARGET_UNCONFIRMED')
+    const page = await this.gateway.listMessagePage(query, signal)
+    signal.throwIfAborted()
+    const events = page.items.filter((item) => {
+      const at = Number(item.create_time)
+      return item.chat_id === query.chatId && (!query.threadId || item.thread_id === query.threadId) &&
+        !item.deleted && at >= startMs && at <= endMs
+    }).map((item) => normalizeHistoryMessage(item, this.accountId, this.botId))
+    return { events, ...(page.cursor ? { cursor: page.cursor } : {}) }
   }
   toSession(event: ChannelEvent, context: { tenant: string; agent: string }): InboundIntent | null {
     if (event.kind !== 'message') return null
@@ -366,7 +397,7 @@ export class FeishuAdapter implements ChannelAdapter {
     }
   }
   capabilities() {
-    return { ...this.manifest.capabilities, read: { chats: true } }
+    return { ...this.manifest.capabilities, read: { chats: true, ...(!this.peer ? { history: true, threads: true } : {}) } }
   }
   render(node: UINode, _context: RenderContext): ChannelMessage | null {
     if (node.kind === 'assistant') return { blocks: [{ kind: 'text', markdown: node.text }] }

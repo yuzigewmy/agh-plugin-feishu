@@ -10,6 +10,27 @@ export type GroupQuestionContextSource = {
   quotedMessageId?: string
   at: string
 }
+export type HistoryMessage = {
+  message_id?: string
+  chat_id?: string
+  thread_id?: string
+  parent_id?: string
+  create_time?: string
+  deleted?: boolean
+  msg_type?: string
+  body?: { content?: string }
+  sender?: { id?: string; sender_type?: string }
+  mentions?: { key: string; id: string; id_type: string }[]
+}
+export type HistoryQuery = {
+  chatId: string
+  threadId?: string
+  order: 'asc' | 'desc'
+  pageSize: number
+  start?: number
+  end?: number
+  cursor?: string
+}
 export interface Gateway {
   readonly ready: boolean
   start(
@@ -22,6 +43,7 @@ export interface Gateway {
   ): Promise<{ botId: string; botName?: string }>
   stop(): Promise<void>
   isInternalGroup(chatId: string, signal: AbortSignal, requireUnrestricted?: boolean): Promise<boolean>
+  listMessagePage(query: HistoryQuery, signal: AbortSignal): Promise<{ items: HistoryMessage[]; cursor?: string }>
   readGroupQuestionContext(source: GroupQuestionContextSource, signal: AbortSignal): Promise<string[]>
   download(messageId: string, media: Media, maxBytes: number): Promise<{ bytes: Uint8Array; mime: string }>
   send(chatId: string, markdown: string, uuid: string, reply?: ReplyTarget): Promise<string>

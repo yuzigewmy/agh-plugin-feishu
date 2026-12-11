@@ -6,7 +6,7 @@ import { feishuProvider } from '../src/index.js'
 import { RealGateway } from '../src/gateway.js'
 import { scopedAccountId } from '../src/pairing.js'
 import type { SocketFactory, SocketOptions } from '../src/sdk-socket.js'
-import { payload, png } from './helpers.js'
+import { cardClick, payload, png } from './helpers.js'
 function fixture(
   options: {
     redirect?: boolean
@@ -23,6 +23,7 @@ function fixture(
     externalGroup?: boolean
     restrictedGroup?: boolean
     groupHistory?: unknown[]
+    historyPages?: Map<string, { items: unknown[]; has_more: boolean; page_token?: string }>
     historyDenied?: boolean
   } = {},
 ) {
@@ -61,7 +62,8 @@ function fixture(
     } })
     if (url.includes('/im/v1/messages?') && init?.method === 'GET') return Response.json(options.historyDenied
       ? { code: 99991672 }
-      : { code: 0, data: { items: options.groupHistory, has_more: true, page_token: 'ignore' } })
+      : { code: 0, data: options.historyPages?.get(new URL(url).searchParams.get('page_token') ?? '')
+        ?? { items: options.groupHistory, has_more: false } })
     if (url.includes('/application/v6/applications/'))
       return Response.json({
         code: 0,
@@ -167,19 +169,23 @@ describe('Feishu HTTP and official WS lifecycle boundary', () => {
       message_id: id, chat_id: 'oc_group', ...(thread ? { thread_id: thread } : {}),
       create_time: String(time - offset), msg_type: 'text', deleted: false, body: { content: JSON.stringify({ text }) },
     })
-    const f = fixture({ groupHistory: [
-      row('om_request', 'current query'),
-      row('om_quote', 'quoted text'),
-      { ...row('om_other_chat', 'other chat'), chat_id: 'oc_other' },
-      { ...row('om_cross_thread', 'other topic'), thread_id: 'omt_other' },
-      { ...row('om_recalled', 'recalled text'), deleted: true },
-      { ...row('om_image', 'attachment'), msg_type: 'image' },
-      row('om_future', 'future', -1),
-      row('om_same_time', 'same time', 0),
-      row('om_recent', 'a'.repeat(501)),
-      row('om_recent', 'duplicate result'),
-      ...Array.from({ length: 13 }, (_, index) => row('om_valid_' + index, 'background ' + index, index + 2)),
-    ] })
+    const f = fixture({ historyPages: new Map([
+      ['', { has_more: true, page_token: 'older', items: [
+        row('om_request', 'current query'),
+        row('om_quote', 'quoted text'),
+        { ...row('om_other_chat', 'other chat'), chat_id: 'oc_other' },
+        { ...row('om_cross_thread', 'other topic'), thread_id: 'omt_other' },
+        { ...row('om_recalled', 'recalled text'), deleted: true },
+        { ...row('om_image', 'attachment'), msg_type: 'image' },
+        row('om_future', 'future', -1),
+        row('om_same_time', 'same time', 0),
+      ] }],
+      ['older', { has_more: false, items: [
+        row('om_recent', 'a'.repeat(501)),
+        row('om_recent', 'duplicate result'),
+        ...Array.from({ length: 13 }, (_, index) => row('om_valid_' + index, 'background ' + index, index + 2)),
+      ] }],
+    ]) })
     await f.connect(true, true)
     try {
       const original = payload('text', { text: '@_bot question' }, true)
@@ -199,7 +205,7 @@ describe('Feishu HTTP and official WS lifecycle boundary', () => {
         ...Array.from({ length: 9 }, (_, index) => 'background ' + (8 - index)), 'a'.repeat(500),
       ])
       const reads = f.calls.filter(({ url }) => url.includes('/im/v1/messages?'))
-      expect(reads).toHaveLength(1)
+      expect(reads).toHaveLength(2)
       const query = new URL(reads[0]!.url)
       expect(query.origin).toBe('https://open.feishu.cn')
       expect(Object.fromEntries(query.searchParams)).toEqual({
@@ -208,6 +214,84 @@ describe('Feishu HTTP and official WS lifecycle boundary', () => {
         ...(thread ? {} : { end_time: String(time / 1000) }),
       })
       expect(new Headers(reads[0]!.init.headers).get('authorization')).toBe('Bearer synthetic-token')
+      expect(new URL(reads[1]!.url).searchParams.get('page_token')).toBe('older')
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it.each([undefined, 'omt_scope'])('paginates group history without dropping same-time messages (%s)', async (threadId) => {
+    const at = 1760000000123
+    const row = (id: string, overrides = {}) => ({
+      message_id: id, chat_id: 'oc_group', thread_id: threadId, create_time: String(at),
+      msg_type: 'text', body: { content: JSON.stringify({ text: id }) },
+      sender: { id: 'ou_user', id_type: 'open_id', sender_type: 'user' },
+      ...overrides,
+    })
+    const f = fixture({ historyPages: new Map([
+      ['', { items: [row('om_first')], has_more: true, page_token: 'cursor +/1=' }],
+      ['cursor +/1=', { items: [
+        row('om_other_chat', { chat_id: 'oc_other' }),
+        row('om_recalled', { deleted: true }),
+        ...(threadId ? [row('om_sibling', { thread_id: 'omt_other' })] : [
+          row('om_too_early', { create_time: String(at - 2) }),
+        ]),
+      ], has_more: true, page_token: 'cursor2' }],
+      ['cursor2', { items: [row('om_last', {
+        sender: { id: 'cli_synthetic', id_type: 'app_id', sender_type: 'app' },
+        ...(!threadId ? { thread_id: 'omt_root' } : {}),
+      })], has_more: false, page_token: 'do-not-follow' }],
+    ]) })
+    await f.connect(false)
+    try {
+      const inbound = payload('text', { text: 'confirm group' }, true)
+      await f.receive({ ...inbound, message: { ...inbound.message, chat_id: 'oc_group' } })
+      expect(f.adapter.capabilities().read).toMatchObject({ history: true, threads: true })
+      const start = new Date(at - 1).toISOString(), end = new Date(at + 1).toISOString()
+      const read = (cursor?: string) => threadId
+        ? f.adapter.listThread('oc_group', threadId, { order: 'asc', pageSize: 50, cursor })
+        : f.adapter.listHistory('oc_group', { start, end, cursor })
+      const first = await read()
+      expect(first.cursor).toBe('cursor +/1=')
+      const empty = await read(first.cursor)
+      expect(empty).toEqual({ events: [], cursor: 'cursor2' })
+      const last = await read(empty.cursor)
+      expect(last.cursor).toBeUndefined()
+      expect([...first.events, ...last.events]).toMatchObject([
+        { messageId: 'om_first', text: 'om_first', chat: { id: 'oc_group' }, at: new Date(at).toISOString() },
+        { messageId: 'om_last', text: 'om_last', chat: { id: 'oc_group', threadId: threadId ?? 'omt_root' },
+          at: new Date(at).toISOString(), sender: { kind: 'bot', userId: 'cli_synthetic' } },
+      ])
+      const reads = f.calls.filter(({ url }) => url.includes('/im/v1/messages?'))
+      expect(reads.map(({ url }) => Object.fromEntries(new URL(url).searchParams))).toEqual(
+        [undefined, 'cursor +/1=', 'cursor2'].map((cursor) => ({
+          container_id_type: threadId ? 'thread' : 'chat', container_id: threadId ?? 'oc_group',
+          sort_type: 'ByCreateTimeAsc', page_size: '50',
+          ...(threadId ? {} : { start_time: '1760000000', end_time: '1760000001' }),
+          ...(cursor ? { page_token: cursor } : {}),
+        })),
+      )
+    } finally {
+      await f.adapter.disconnect()
+    }
+  })
+
+  it('can reply to a verified older approval card after reconnecting', async () => {
+    const f = fixture()
+    await f.connect()
+    try {
+      const target = { ...f.target, chatType: 'dm' as const }
+      const message = {
+        replyTo: { chatId: target.chatId, messageId: 'om_card', cardBizId: 'om_card', accountId: target.accountId },
+        blocks: [{ kind: 'text' as const, markdown: '这张审批卡已失效或已处理，请在 AGH 查看。' }],
+      }
+      const id = 'approval:' + JSON.stringify({ d: 'session/decision/1', v: 'allowed-once' })
+      const value = { id, t: 'dm', c: target.chatId }
+      await f.click(cardClick({ ...value, c: 'oc_other' }))
+      await expect(f.adapter.send(target, message)).rejects.toThrow('TARGET_UNCONFIRMED')
+      await f.click(cardClick(value))
+      await expect(f.adapter.send(target, message)).resolves.toMatchObject({ messageId: 'om_sent' })
+      expect(f.calls.filter(({ url }) => url.endsWith('/im/v1/messages/om_card/reply'))).toHaveLength(1)
     } finally {
       await f.adapter.disconnect()
     }

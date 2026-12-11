@@ -40,6 +40,8 @@ agh plugins add git:https://github.com/yuzigewmy/agh-plugin-feishu.git#main
 4. 记录「凭证与基础信息」中的 **App ID**（通常以 `cli_` 开头）和 **App Secret**，分别保存到 AGH 凭据管理，选择 `feishu` 或已审核的 `generic` 命名空间。App ID 不是机器人 open_id，Secret 不应写到插件目录或非敏感配置。
 5. 插件会使用应用凭据获取 tenant_access_token，再调用机器人信息接口确认本应用机器人 open_id，用于准确识别群 @。因此应用必须已启用机器人能力。
 
+机器人开通群历史及消息读取权限后，已核验的内部群可在 AGH 附件开启读历史，再分页读取群内消息。群历史包含普通消息和话题根消息，话题回复通过指定话题分页读取。
+
 官方文档与 SDK 参考见 PROVENANCE.md。应用权限、发布状态、租户可见范围和长连接设置应以你所在平台后台为准；Lark 使用相应国际版开发者后台及应用凭据。
 
 手工管理的实例通过公开的 AGH 扩展接口继续使用。实例可按底座授权使用私聊或群聊，`allowFrom` 使用发送者的飞书 `open_id`。AGH 用户文本以机器人身份带来源标记发送，智能体回复也会发送到平台。

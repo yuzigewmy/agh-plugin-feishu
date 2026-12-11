@@ -1,6 +1,6 @@
 import { FeishuError } from './errors.js'
 import type {
-  Credentials, Domain, Gateway, GroupQuestionContextSource, Media, OutboundFile, ReplyTarget,
+  Credentials, Domain, Gateway, GroupQuestionContextSource, HistoryMessage, HistoryQuery, Media, OutboundFile, ReplyTarget,
 } from './contracts.js'
 import { sdkSocket, type Socket, type SocketFactory } from './sdk-socket.js'
 // Feishu documents 10015 as a wrong App Secret. Classify it only at the tenant token endpoint.
@@ -13,15 +13,6 @@ const imageTypes = new Set([
 const maxImageBytes = 10_000_000
 const maxFileBytes = 30_000_000
 const groupContextPageSize = 30
-type GroupHistoryMessage = {
-  message_id?: string
-  chat_id?: string
-  thread_id?: string
-  create_time?: string
-  deleted?: boolean
-  msg_type?: string
-  body?: { content?: string }
-}
 export class RealGateway implements Gateway {
   ready = false
   private socket: Socket | undefined
@@ -81,35 +72,51 @@ export class RealGateway implements Gateway {
   async readGroupQuestionContext(source: GroupQuestionContextSource, signal: AbortSignal): Promise<string[]> {
     const end = Date.parse(source.at)
     if (!Number.isFinite(end) || !await this.isInternalGroup(source.chatId, signal, true)) return []
-    const query = new URLSearchParams({
-      container_id_type: source.threadId ? 'thread' : 'chat',
-      container_id: source.threadId ?? source.chatId,
-      page_size: String(groupContextPageSize),
-      sort_type: 'ByCreateTimeDesc',
-      ...(source.threadId ? {} : { end_time: String(Math.ceil(end / 1000)) }),
-    })
-    const result = await this.json('/open-apis/im/v1/messages?' + query, 'GET', undefined, true, signal)
-    const items = (result.data as { items?: GroupHistoryMessage[] } | undefined)?.items
-    if (!Array.isArray(items)) return []
     const seen = new Set([source.messageId, source.quotedMessageId])
+    const cursors = new Set<string>()
     const texts: string[] = []
-    for (const item of items.slice(0, groupContextPageSize)) {
-      if (!item || typeof item.message_id !== 'string' || !item.message_id || seen.has(item.message_id) ||
-        item.chat_id !== source.chatId || (item.thread_id || undefined) !== source.threadId ||
-        (item.deleted !== undefined && item.deleted !== false) || item.msg_type !== 'text') continue
-      const created = Number(item.create_time)
-      if (!Number.isSafeInteger(created) || created <= 0 || created >= end ||
-        typeof item.body?.content !== 'string') continue
-      let content: { text?: unknown } | null
-      try { content = JSON.parse(item.body.content) } catch { continue }
-      if (typeof content?.text !== 'string') continue
-      const text = content.text.trim().slice(0, 500)
-      if (!text) continue
-      seen.add(item.message_id)
-      texts.push(text)
-      if (texts.length >= 10) break
-    }
+    let cursor: string | undefined
+    do {
+      const page = await this.listMessagePage({
+        chatId: source.chatId, threadId: source.threadId, order: 'desc', pageSize: groupContextPageSize,
+        end: Math.ceil(end / 1000), cursor,
+      }, signal)
+      for (const item of page.items) {
+        if (!item || typeof item.message_id !== 'string' || !item.message_id || seen.has(item.message_id) ||
+          item.chat_id !== source.chatId || (item.thread_id || undefined) !== source.threadId ||
+          (item.deleted !== undefined && item.deleted !== false) || item.msg_type !== 'text') continue
+        const created = Number(item.create_time)
+        if (!Number.isSafeInteger(created) || created <= 0 || created >= end ||
+          typeof item.body?.content !== 'string') continue
+        let content: { text?: unknown } | null
+        try { content = JSON.parse(item.body.content) } catch { continue }
+        if (typeof content?.text !== 'string') continue
+        const text = content.text.trim().slice(0, 500)
+        if (!text) continue
+        seen.add(item.message_id)
+        texts.push(text)
+        if (texts.length >= 10) return texts.reverse()
+      }
+      cursor = page.cursor
+      if (!cursor || cursors.has(cursor)) break
+      cursors.add(cursor)
+    } while (!signal.aborted)
     return texts.reverse()
+  }
+  async listMessagePage({ chatId, threadId, order, pageSize, start, end, cursor }: HistoryQuery, signal: AbortSignal) {
+    const query = new URLSearchParams({
+      container_id_type: threadId ? 'thread' : 'chat',
+      container_id: threadId ?? chatId,
+      page_size: String(pageSize),
+      sort_type: order === 'asc' ? 'ByCreateTimeAsc' : 'ByCreateTimeDesc',
+    })
+    if (!threadId && start !== undefined) query.set('start_time', String(start))
+    if (!threadId && end !== undefined) query.set('end_time', String(end))
+    if (cursor) query.set('page_token', cursor)
+    const result = await this.json('/open-apis/im/v1/messages?' + query, 'GET', undefined, true, signal)
+    const data = result.data as { items?: HistoryMessage[]; has_more?: boolean; page_token?: string } | undefined
+    if (!data || (data.has_more && !data.page_token)) throw new FeishuError('RESPONSE')
+    return { items: data.items ?? [], ...(data.has_more ? { cursor: data.page_token } : {}) }
   }
   async appCreator(): Promise<string> {
     const appId = this.credentials?.appId

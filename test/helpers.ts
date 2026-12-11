@@ -53,6 +53,9 @@ export class FakeGateway implements Gateway {
   async readGroupQuestionContext() {
     return []
   }
+  async listMessagePage() {
+    return { items: [] }
+  }
   async download(_id: string, media: Media, maxBytes: number) {
     const found = this.downloads.get(media.key)
     if (found instanceof Error) throw found
